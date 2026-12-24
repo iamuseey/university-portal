@@ -1,4 +1,4 @@
-import API_URL from '../api'
+import { apiFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -34,8 +34,8 @@ function ResultsPage() {
     setLoading(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/results/sessions?student_id=${studentData.id}`
+      const response = await apiFetch(
+        `/api/results/sessions?student_id=${studentData.id}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
@@ -57,8 +57,8 @@ function ResultsPage() {
     setLoadingResults(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/results/student?student_id=${studentData.id}&session=${session}&semester=${semester}`
+      const response = await apiFetch(
+        `/api/results/student?student_id=${studentData.id}&session=${encodeURIComponent(session)}&semester=${encodeURIComponent(semester)}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
@@ -76,8 +76,8 @@ function ResultsPage() {
 
   const fetchCGPA = async (studentData) => {
     try {
-      const response = await fetch(
-        `${API_URL}/api/results/cgpa?student_id=${studentData.id}`
+      const response = await apiFetch(
+        `/api/results/cgpa?student_id=${studentData.id}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()

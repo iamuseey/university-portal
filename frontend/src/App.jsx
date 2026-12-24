@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
 import StudentLogin from './pages/StudentLogin'
 import StaffLogin from './pages/StaffLogin'
 import AdminLogin from './pages/AdminLogin'
@@ -15,119 +15,130 @@ import StudentManagement from './pages/StudentManagement'
 import SIWESPage from './pages/SIWESPage'
 import StudentProfile from './pages/StudentProfile'
 import AddStudent from './pages/AddStudent'
-import ChangePassword from './pages/ChangePassword' // 1. ADD THIS
+import ChangePassword from './pages/ChangePassword'
 import ProtectedRoute from './ProtectedRoute'
+import { STAFF_ROLES, HOD_ROLES } from './api'
+
+function NotFound() {
+  return (
+    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
+      <div className="bg-white rounded-xl shadow p-8 text-center max-w-md w-full">
+        <p className="text-5xl mb-3">404</p>
+        <h1 className="text-xl font-bold text-gray-800 mb-2">Page Not Found</h1>
+        <p className="text-sm text-gray-500 mb-6">
+          This page does not exist or has not been implemented yet.
+        </p>
+        <Link
+          to="/login"
+          className="inline-block bg-blue-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-800 transition"
+        >
+          Back to Portal
+        </Link>
+      </div>
+    </div>
+  )
+}
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<StudentLogin />} />
         <Route path="/staff/login" element={<StaffLogin />} />
         <Route path="/admin/login" element={<AdminLogin />} />
 
-        {/* 2. ADD CHANGE PASSWORD ROUTE */}
+        {/* Change Password (any authenticated user) */}
         <Route path="/change-password" element={
           <ProtectedRoute>
             <ChangePassword />
           </ProtectedRoute>
         } />
 
+        {/* Student Routes */}
         <Route path="/student/dashboard" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['student']}>
             <StudentDashboard />
           </ProtectedRoute>
         } />
-
-        <Route path="/staff/dashboard" element={
-          <ProtectedRoute>
-            <StaffDashboard />
-          </ProtectedRoute>
-        } />
-
-        {/* STAFF ROUTE */}
-        <Route path="/staff/scores" element={
-          <ProtectedRoute>
-            <ScoreEntry />
-          </ProtectedRoute>
-        } />
-
-        {/* HOD ROUTE */}
-        <Route path="/hod/dashboard" element={
-          <ProtectedRoute>
-            <HODDashboard />
-          </ProtectedRoute>
-        } />
-
         <Route path="/student/profile" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['student']}>
             <StudentProfile />
           </ProtectedRoute>
         } />
-
-        {/* COURSE ROUTES */}
         <Route path="/student/courses" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['student']}>
             <CourseRegistration />
           </ProtectedRoute>
         } />
         <Route path="/student/courses/add" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['student']}>
             <CourseRegistration />
           </ProtectedRoute>
         } />
         <Route path="/student/courses/drop" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['student']}>
             <CourseRegistration />
           </ProtectedRoute>
         } />
-
-        {/* PAYMENT ROUTE */}
         <Route path="/student/fees" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['student']}>
             <FeePayment />
           </ProtectedRoute>
         } />
-
-        {/* RESULTS ROUTE */} 
         <Route path="/student/results" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['student']}>
             <ResultsPage />
           </ProtectedRoute>
         } />
-
-        {/* EXAM CARD ROUTE */}
         <Route path="/student/examcard" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['student']}>
             <ExamCard />
           </ProtectedRoute>
         } />
+        <Route path="/student/siwes" element={
+          <ProtectedRoute allowedRoles={['student']}>
+            <SIWESPage />
+          </ProtectedRoute>
+        } />
 
-        {/* ADMIN ROUTES */}
+        {/* Staff Routes */}
+        <Route path="/staff/dashboard" element={
+          <ProtectedRoute allowedRoles={STAFF_ROLES}>
+            <StaffDashboard />
+          </ProtectedRoute>
+        } />
+        <Route path="/staff/scores" element={
+          <ProtectedRoute allowedRoles={STAFF_ROLES}>
+            <ScoreEntry />
+          </ProtectedRoute>
+        } />
+
+        {/* HOD Routes */}
+        <Route path="/hod/dashboard" element={
+          <ProtectedRoute allowedRoles={HOD_ROLES}>
+            <HODDashboard />
+          </ProtectedRoute>
+        } />
+
+        {/* Admin Routes */}
         <Route path="/admin/dashboard" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['admin']}>
             <AdminDashboard />
           </ProtectedRoute>
         } />
-
-        <Route path="/admin/students" element={ // <-- ADDED
-          <ProtectedRoute>
+        <Route path="/admin/students" element={
+          <ProtectedRoute allowedRoles={['admin']}>
             <StudentManagement />
           </ProtectedRoute>
         } />
-
-        <Route path="/student/siwes" element={
-          <ProtectedRoute>
-            <SIWESPage />
-          </ProtectedRoute>
-        }/>
-
-        <Route path="/admin/add-student" element={ // <-- ADDED
-          <ProtectedRoute>
+        <Route path="/admin/add-student" element={
+          <ProtectedRoute allowedRoles={['admin']}>
             <AddStudent />
           </ProtectedRoute>
         } />
 
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
   )

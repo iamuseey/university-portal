@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import * as Icons from 'react-icons/io5'
 import { IoArrowBack } from 'react-icons/io5'
+import { getDashboardPath, getLoginPath } from '../api'
 
 function Navbar({ role, user, links }) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -16,11 +17,11 @@ function Navbar({ role, user, links }) {
   }
 
   const theme = colors[role] || colors.student
-  const dashboardPath = role === 'admin' ? '/admin/dashboard' : role === 'staff' || role === 'hod' ? '/staff/dashboard' : '/student/dashboard'
+  const dashboardPath = getDashboardPath(role)
 
   const handleLogout = () => {
     localStorage.clear()
-    navigate(role === 'admin' ? '/admin/login' : role === 'staff' || role === 'hod' ? '/staff/login' : '/login')
+    navigate(getLoginPath(role))
   }
   const handleNavigate = (path) => { navigate(path); setMenuOpen(false) }
   const goDashboard = () => { navigate(dashboardPath); setMenuOpen(false) }

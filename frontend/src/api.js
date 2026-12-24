@@ -1,3 +1,87 @@
 const API_URL = import.meta.env.VITE_API_URL
 
+export const STAFF_ROLES = ['staff', 'lecturer', 'hod', 'dean', 'bursar']
+export const HOD_ROLES = ['hod', 'dean']
+
+export function getLoginPath(role) {
+  if (role === 'admin') return '/admin/login'
+  if (STAFF_ROLES.includes(role)) return '/staff/login'
+  return '/login'
+}
+
+export function getDashboardPath(role) {
+  if (role === 'admin') return '/admin/dashboard'
+  if (HOD_ROLES.includes(role)) return '/hod/dashboard'
+  if (STAFF_ROLES.includes(role)) return '/staff/dashboard'
+  return '/student/dashboard'
+}
+
+export function parseTokenPayload(token) {
+  try {
+    const parts = token.split('.')
+    if (parts.length !== 3) return null
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+    return JSON.parse(atob(padded))
+  } catch {
+    return null
+  }
+}
+
+export function getStoredRole() {
+  const token = localStorage.getItem('token')
+  const payload = token ? parseTokenPayload(token) : null
+  if (payload?.role) return payload.role
+
+  const admin = localStorage.getItem('admin')
+  if (admin) return 'admin'
+
+  const staff = localStorage.getItem('staff')
+  if (staff) {
+    try {
+      return JSON.parse(staff)?.role || 'staff'
+    } catch {
+      return 'staff'
+    }
+  }
+
+  if (localStorage.getItem('student')) return 'student'
+  return null
+}
+
+/**
+ * Shared fetch wrapper that attaches the JWT Bearer token and handles
+ * expired/invalid sessions consistently.
+ */
+export async function apiFetch(path, options = {}) {
+  const token = localStorage.getItem('token')
+  const headers = {
+    ...(options.headers || {})
+  }
+
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json'
+  }
+
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers
+  })
+
+  if (response.status === 401 && !path.includes('/login')) {
+    const role = getStoredRole()
+    localStorage.clear()
+    const loginPath = getLoginPath(role)
+    if (window.location.pathname !== loginPath) {
+      window.location.replace(loginPath)
+    }
+  }
+
+  return response
+}
+
 export default API_URL

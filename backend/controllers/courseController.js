@@ -1,4 +1,5 @@
 const pool = require('../config/db')
+const { resolveStudentId } = require('../middleware/authMiddleware')
 
 // Credit unit limits per level
 const CREDIT_LIMITS = {
@@ -13,6 +14,10 @@ const CREDIT_LIMITS = {
 const getAvailableCourses = async (req, res) => {
   try {
     const { level, department } = req.query
+
+    if (!level || !department) {
+      return res.status(400).json({ message: 'level and department are required' })
+    }
 
     const courses = await pool.query(
       `SELECT * FROM courses 
@@ -34,6 +39,10 @@ const getAvailableCourses = async (req, res) => {
 const getRegisteredCourses = async (req, res) => {
   try {
     const { student_id, session, semester } = req.query
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
 
     const registered = await pool.query(
       `SELECT cr.*, c.code, c.title, c.credit_units, c.is_compulsory
@@ -42,7 +51,7 @@ const getRegisteredCourses = async (req, res) => {
        WHERE cr.student_id = $1 
        AND cr.session = $2 
        AND cr.semester = $3`,
-      [student_id, session, semester]
+      [resolved.studentId, session, semester]
     )
 
     // Get total units
@@ -63,6 +72,23 @@ const getRegisteredCourses = async (req, res) => {
 const addCourse = async (req, res) => {
   try {
     const { student_id, course_id, session, semester, level } = req.body
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
+
+    const studentId = resolved.studentId
+
+    if (!course_id || !session || !semester) {
+      return res.status(400).json({ message: 'course_id, session, and semester are required' })
+    }
+
+    // Look up authoritative student level if not trustworthy
+    const studentRow = await pool.query('SELECT level FROM students WHERE id = $1', [studentId])
+    if (studentRow.rows.length === 0) {
+      return res.status(404).json({ message: 'Student not found' })
+    }
+    const studentLevel = studentRow.rows[0].level || level
 
     // Get current total units
     const currentReg = await pool.query(
@@ -72,7 +98,7 @@ const addCourse = async (req, res) => {
        WHERE cr.student_id = $1 
        AND cr.session = $2 
        AND cr.semester = $3`,
-      [student_id, session, semester]
+      [studentId, session, semester]
     )
 
     const currentUnits = parseInt(currentReg.rows[0].total) || 0
@@ -87,10 +113,10 @@ const addCourse = async (req, res) => {
     const newTotal = currentUnits + courseUnits
 
     // Check credit limit
-    const limit = CREDIT_LIMITS[level] || { max: 30 }
+    const limit = CREDIT_LIMITS[studentLevel] || { max: 30 }
     if (newTotal > limit.max) {
       return res.status(400).json({
-        message: `Cannot add course. Maximum credit units for ${level}L is ${limit.max}. You have ${currentUnits} units.`
+        message: `Cannot add course. Maximum credit units for ${studentLevel}L is ${limit.max}. You have ${currentUnits} units.`
       })
     }
 
@@ -98,7 +124,7 @@ const addCourse = async (req, res) => {
     const existing = await pool.query(
       `SELECT * FROM course_registrations 
        WHERE student_id = $1 AND course_id = $2 AND session = $3`,
-      [student_id, course_id, session]
+      [studentId, course_id, session]
     )
 
     if (existing.rows.length > 0) {
@@ -109,7 +135,7 @@ const addCourse = async (req, res) => {
     await pool.query(
       `INSERT INTO course_registrations (student_id, course_id, session, semester)
        VALUES ($1, $2, $3, $4)`,
-      [student_id, course_id, session, semester]
+      [studentId, course_id, session, semester]
     )
 
     res.json({
@@ -127,13 +153,19 @@ const addCourse = async (req, res) => {
 const removeCourse = async (req, res) => {
   try {
     const { student_id, course_id, session } = req.body
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
+
+    const studentId = resolved.studentId
 
     // Check if course is compulsory
     const course = await pool.query(
       `SELECT c.is_compulsory FROM courses c
        JOIN course_registrations cr ON c.id = cr.course_id
        WHERE cr.student_id = $1 AND cr.course_id = $2 AND cr.session = $3`,
-      [student_id, course_id, session]
+      [studentId, course_id, session]
     )
 
     if (course.rows.length > 0 && course.rows[0].is_compulsory) {
@@ -143,7 +175,7 @@ const removeCourse = async (req, res) => {
     await pool.query(
       `DELETE FROM course_registrations 
        WHERE student_id = $1 AND course_id = $2 AND session = $3`,
-      [student_id, course_id, session]
+      [studentId, course_id, session]
     )
 
     res.json({ message: 'Course removed successfully' })
@@ -158,6 +190,18 @@ const removeCourse = async (req, res) => {
 const submitRegistration = async (req, res) => {
   try {
     const { student_id, session, semester, level } = req.body
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
+
+    const studentId = resolved.studentId
+
+    const studentRow = await pool.query('SELECT level FROM students WHERE id = $1', [studentId])
+    if (studentRow.rows.length === 0) {
+      return res.status(404).json({ message: 'Student not found' })
+    }
+    const studentLevel = studentRow.rows[0].level || level
 
     // Get total units
     const totalResult = await pool.query(
@@ -167,16 +211,16 @@ const submitRegistration = async (req, res) => {
        WHERE cr.student_id = $1 
        AND cr.session = $2 
        AND cr.semester = $3`,
-      [student_id, session, semester]
+      [studentId, session, semester]
     )
 
     const totalUnits = parseInt(totalResult.rows[0].total) || 0
-    const limit = CREDIT_LIMITS[level] || { min: 24, max: 30 }
+    const limit = CREDIT_LIMITS[studentLevel] || { min: 24, max: 30 }
 
     // Check minimum units
     if (totalUnits < limit.min) {
       return res.status(400).json({
-        message: `Minimum credit units for ${level}L is ${limit.min}. You have ${totalUnits} units.`
+        message: `Minimum credit units for ${studentLevel}L is ${limit.min}. You have ${totalUnits} units.`
       })
     }
 
@@ -186,7 +230,7 @@ const submitRegistration = async (req, res) => {
        VALUES ($1, $2, $3, $4, true, NOW())
        ON CONFLICT (student_id, session, semester) 
        DO UPDATE SET is_submitted = true, submitted_at = NOW(), total_units = $4`,
-      [student_id, session, semester, totalUnits]
+      [studentId, session, semester, totalUnits]
     )
 
     res.json({

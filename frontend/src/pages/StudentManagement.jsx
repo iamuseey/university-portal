@@ -1,4 +1,4 @@
-import API_URL from '../api'
+import { apiFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -31,12 +31,12 @@ function StudentManagement() {
     setLoading(true)
     setError('')
     try {
-      let url = `${API_URL}/api/auth/students?`
-      if (searchTerm) url += `search=${searchTerm}&`
-      if (level) url += `level=${level}&`
-      if (dept) url += `department=${dept}&`
+      const params = new URLSearchParams()
+      if (searchTerm) params.set('search', searchTerm)
+      if (level) params.set('level', level)
+      if (dept) params.set('department', dept)
 
-      const response = await fetch(url)
+      const response = await apiFetch(`/api/auth/students?${params.toString()}`)
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
       setStudents(data.students || [])
@@ -67,9 +67,8 @@ function StudentManagement() {
     setMessage('')
     setError('')
     try {
-      const response = await fetch(`${API_URL}/api/auth/students/toggle`, {
+      const response = await apiFetch('/api/auth/students/toggle', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           user_id: student.user_id || student.id,
           is_active: !student.is_active

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import API_URL from '../api'
+import { apiFetch } from '../api'
 
 function ChangePassword() {
   const [currentPassword, setCurrentPassword] = useState('')
@@ -14,7 +14,6 @@ function ChangePassword() {
   const [showConfirm, setShowConfirm] = useState(false)
 
   const navigate = useNavigate()
-  const token = localStorage.getItem('token')
 
   const getRedirectPath = () => {
     // Check each storage key and get role
@@ -83,12 +82,8 @@ function ChangePassword() {
     setLoading(true)
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/change-password`, {
+      const response = await apiFetch('/api/auth/change-password', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({ currentPassword, newPassword })
       })
 

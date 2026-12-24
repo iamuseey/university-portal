@@ -1,9 +1,11 @@
+const crypto = require('crypto')
 const pool = require('../config/db')
+const { resolveStudentId, PAYMENT_APPROVER_ROLES } = require('../middleware/authMiddleware')
 
-// Generate fake Remita RRR number
+// Generate simulated Remita RRR number
 const generateRRR = () => {
   const timestamp = Date.now().toString()
-  const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0')
+  const random = crypto.randomInt(0, 10000).toString().padStart(4, '0')
   return `RRR${timestamp}${random}`
 }
 
@@ -12,13 +14,17 @@ const getFeeStructure = async (req, res) => {
   try {
     const { level, department, session } = req.query
 
+    if (!level || !session) {
+      return res.status(400).json({ message: 'level and session are required' })
+    }
+
     const fees = await pool.query(
       `SELECT * FROM fee_structures 
        WHERE level = $1 
        AND session = $2
        AND (department = $3 OR department IS NULL)
        ORDER BY is_compulsory DESC, fee_type ASC`,
-      [level, session, department]
+      [level, session, department || null]
     )
 
     const total = fees.rows.reduce((sum, fee) => sum + parseFloat(fee.amount), 0)
@@ -38,12 +44,16 @@ const getFeeStructure = async (req, res) => {
 const getPaymentStatus = async (req, res) => {
   try {
     const { student_id, session } = req.query
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
 
     const payments = await pool.query(
       `SELECT * FROM payments 
        WHERE student_id = $1 AND session = $2
        ORDER BY created_at DESC`,
-      [student_id, session]
+      [resolved.studentId, session]
     )
 
     const totalPaid = payments.rows
@@ -61,17 +71,27 @@ const getPaymentStatus = async (req, res) => {
   }
 }
 
-// Generate RRR for payment
+// Generate RRR for payment (amount derived server-side from fee_structures)
 const generatePayment = async (req, res) => {
   try {
-    const { student_id, session, fee_type, amount } = req.body
+    const { student_id, session, fee_type } = req.body
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
+
+    if (!session || !fee_type) {
+      return res.status(400).json({ message: 'session and fee_type are required' })
+    }
+
+    const studentId = resolved.studentId
 
     // Check if already paid
     const existing = await pool.query(
       `SELECT * FROM payments 
        WHERE student_id = $1 AND session = $2 
        AND fee_type = $3 AND status = 'paid'`,
-      [student_id, session, fee_type]
+      [studentId, session, fee_type]
     )
 
     if (existing.rows.length > 0) {
@@ -83,7 +103,7 @@ const generatePayment = async (req, res) => {
       `SELECT * FROM payments 
        WHERE student_id = $1 AND session = $2 
        AND fee_type = $3 AND status = 'pending'`,
-      [student_id, session, fee_type]
+      [studentId, session, fee_type]
     )
 
     if (pending.rows.length > 0) {
@@ -93,6 +113,50 @@ const generatePayment = async (req, res) => {
       })
     }
 
+    // Look up student's authoritative level and department
+    const studentInfo = await pool.query(
+      `SELECT s.level, d.department_name AS department
+       FROM students s
+       JOIN departments d ON s.department_id = d.id
+       WHERE s.id = $1`,
+      [studentId]
+    )
+
+    if (studentInfo.rows.length === 0) {
+      return res.status(404).json({ message: 'Student not found' })
+    }
+
+    const { level, department } = studentInfo.rows[0]
+
+    // Calculate authoritative fee amount from fee_structures
+    let amount = 0
+    if (fee_type === 'Combined School Fees') {
+      const fees = await pool.query(
+        `SELECT amount FROM fee_structures
+         WHERE level = $1 AND session = $2
+         AND (department = $3 OR department IS NULL)`,
+        [level, session, department]
+      )
+      amount = fees.rows.reduce((sum, fee) => sum + parseFloat(fee.amount), 0)
+    } else {
+      const feeResult = await pool.query(
+        `SELECT amount FROM fee_structures
+         WHERE level = $1 AND session = $2
+         AND fee_type = $3
+         AND (department = $4 OR department IS NULL)
+         LIMIT 1`,
+        [level, session, fee_type, department]
+      )
+      if (feeResult.rows.length === 0) {
+        return res.status(404).json({ message: 'Fee item not found for this student' })
+      }
+      amount = parseFloat(feeResult.rows[0].amount)
+    }
+
+    if (amount <= 0) {
+      return res.status(400).json({ message: 'No fee structure configured for this session' })
+    }
+
     // Generate new RRR
     const rrr = generateRRR()
 
@@ -100,7 +164,7 @@ const generatePayment = async (req, res) => {
       `INSERT INTO payments (student_id, session, fee_type, amount, remita_rrr, status)
        VALUES ($1, $2, $3, $4, $5, 'pending')
        RETURNING *`,
-      [student_id, session, fee_type, amount, rrr]
+      [studentId, session, fee_type, amount, rrr]
     )
 
     res.json({
@@ -114,23 +178,38 @@ const generatePayment = async (req, res) => {
   }
 }
 
-// Confirm payment (simulate for now)
+// Confirm payment (simulated; replace with server-side Remita webhook verification in production)
 const confirmPayment = async (req, res) => {
   try {
     const { payment_id, remita_rrr } = req.body
 
-    // In real app this would verify with Remita API
-    // For now we simulate confirmation
+    if (!payment_id || !remita_rrr) {
+      return res.status(400).json({ message: 'payment_id and remita_rrr are required' })
+    }
+
+    const isApprover = PAYMENT_APPROVER_ROLES.includes(req.user.role)
+    let params = [payment_id, remita_rrr]
+    let ownershipClause = ''
+
+    if (!isApprover) {
+      const resolved = await resolveStudentId(req)
+      if (resolved.error) {
+        return res.status(resolved.status).json({ message: resolved.error })
+      }
+      params.push(resolved.studentId)
+      ownershipClause = ` AND student_id = $${params.length}`
+    }
+
     const payment = await pool.query(
       `UPDATE payments 
        SET status = 'paid', paid_at = NOW(), payment_method = 'Remita'
-       WHERE id = $1 AND remita_rrr = $2
+       WHERE id = $1 AND remita_rrr = $2 AND status = 'pending'${ownershipClause}
        RETURNING *`,
-      [payment_id, remita_rrr]
+      params
     )
 
     if (payment.rows.length === 0) {
-      return res.status(404).json({ message: 'Payment not found' })
+      return res.status(404).json({ message: 'Pending payment not found' })
     }
 
     res.json({

@@ -1,4 +1,4 @@
-import API_URL from '../api'
+import { apiFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -35,8 +35,8 @@ function CourseRegistration() {
     setLoadingCourses(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/courses/available?level=${studentData.level}&department=${studentData.department}`
+      const response = await apiFetch(
+        `/api/courses/available?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
@@ -53,8 +53,8 @@ function CourseRegistration() {
     setLoadingRegistered(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/courses/registered?student_id=${studentData.id}&session=${SESSION}&semester=${SEMESTER}`
+      const response = await apiFetch(
+        `/api/courses/registered?student_id=${studentData.id}&session=${encodeURIComponent(SESSION)}&semester=${SEMESTER}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
@@ -78,11 +78,9 @@ function CourseRegistration() {
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/api/courses/add`, {
+      const response = await apiFetch('/api/courses/add', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           course_id: course.id,
           session: SESSION,
           semester: SEMESTER,
@@ -107,11 +105,9 @@ function CourseRegistration() {
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/api/courses/remove`, {
+      const response = await apiFetch('/api/courses/remove', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           course_id: course.course_id,
           session: SESSION
         })
@@ -133,11 +129,9 @@ function CourseRegistration() {
     setMessage('')
     setError('')
     try {
-      const response = await fetch(`${API_URL}/api/courses/submit`, {
+      const response = await apiFetch('/api/courses/submit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           session: SESSION,
           semester: SEMESTER,
           level: student.level

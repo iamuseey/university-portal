@@ -1,13 +1,18 @@
 const pool = require('../config/db')
+const { resolveStudentId } = require('../middleware/authMiddleware')
 
 // Get student SIWES details
 const getSiwesDetails = async (req, res) => {
   try {
     const { student_id } = req.query
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
 
     const siwes = await pool.query(
       `SELECT * FROM siwes WHERE student_id = $1`,
-      [student_id]
+      [resolved.studentId]
     )
 
     if (siwes.rows.length === 0) {
@@ -37,6 +42,24 @@ const getSiwesDetails = async (req, res) => {
 const submitWeeklyLog = async (req, res) => {
   try {
     const { siwes_id, week_number, activities, skills_learned, challenges } = req.body
+    const resolved = await resolveStudentId(req)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
+
+    if (!siwes_id || !week_number || !activities) {
+      return res.status(400).json({ message: 'siwes_id, week_number, and activities are required' })
+    }
+
+    // Verify SIWES placement belongs to this student
+    const siwesOwner = await pool.query(
+      `SELECT id FROM siwes WHERE id = $1 AND student_id = $2`,
+      [siwes_id, resolved.studentId]
+    )
+
+    if (siwesOwner.rows.length === 0) {
+      return res.status(403).json({ message: 'Forbidden: SIWES record not found for your account' })
+    }
 
     // Check if week already submitted
     const existing = await pool.query(
@@ -78,10 +101,16 @@ const updateSiwesDetails = async (req, res) => {
       end_date
     } = req.body
 
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
+    const studentId = resolved.studentId
+
     // Check if SIWES record exists
     const existing = await pool.query(
       `SELECT * FROM siwes WHERE student_id = $1`,
-      [student_id]
+      [studentId]
     )
 
     if (existing.rows.length > 0) {
@@ -97,7 +126,7 @@ const updateSiwesDetails = async (req, res) => {
           end_date = $7
          WHERE student_id = $8`,
         [company_name, company_address, supervisor_name,
-         supervisor_phone, supervisor_email, start_date, end_date, student_id]
+         supervisor_phone, supervisor_email, start_date, end_date, studentId]
       )
     } else {
       // Create new
@@ -106,7 +135,7 @@ const updateSiwesDetails = async (req, res) => {
          (student_id, company_name, company_address, supervisor_name, 
           supervisor_phone, supervisor_email, start_date, end_date, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')`,
-        [student_id, company_name, company_address, supervisor_name,
+        [studentId, company_name, company_address, supervisor_name,
          supervisor_phone, supervisor_email, start_date, end_date]
       )
     }

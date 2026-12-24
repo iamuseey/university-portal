@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import API_URL from '../api'
+import { apiFetch } from '../api'
+import { studentLinks } from '../links'
 
 function SIWESPage() {
   const [student, setStudent] = useState(null)
@@ -33,20 +34,6 @@ function SIWESPage() {
 
   const navigate = useNavigate()
 
-  const studentLinks = [
-    { label: 'Dashboard', icon: '🏠', path: '/student/dashboard' },
-    { label: 'Course Registration', icon: '📝', path: '/student/courses' },
-    { label: 'Fee Payment', icon: '💳', path: '/student/fees' },
-    { label: 'My Results', icon: '📊', path: '/student/results' },
-    { label: 'Exam Card', icon: '🪪', path: '/student/examcard' },
-    { label: 'SIWES/IT', icon: '🏢', path: '/student/siwes' },
-    { label: 'Medical', icon: '🏥', path: '/student/medical' },
-    { label: 'Library', icon: '📚', path: '/student/library' },
-    { label: 'Hostel', icon: '🏠', path: '/student/hostel' },
-    { label: 'Documents', icon: '📄', path: '/student/documents' },
-    { label: 'My Profile', icon: '👤', path: '/student/profile' },
-  ]
-
   useEffect(() => {
     const savedStudent = localStorage.getItem('student')
     if (!savedStudent) {
@@ -60,9 +47,10 @@ function SIWESPage() {
 
   const fetchSiwes = async (studentData) => {
     try {
-      const response = await fetch(
-        `${API_URL}/api/siwes/details?student_id=${studentData.id}`
+      const response = await apiFetch(
+        `/api/siwes/details?student_id=${studentData.id}`
       )
+      if (!response.ok) throw new Error('Server error')
       const data = await response.json()
       setSiwes(data.siwes)
       setLogs(data.logs || [])
@@ -94,9 +82,8 @@ function SIWESPage() {
     }
 
     try {
-      const response = await fetch(`${API_URL}/api/siwes/log`, {
+      const response = await apiFetch('/api/siwes/log', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           siwes_id: siwes.id,
           week_number: parseInt(weekNo),
@@ -129,11 +116,9 @@ function SIWESPage() {
     setError('')
 
     try {
-      const response = await fetch(`${API_URL}/api/siwes/update`, {
+      const response = await apiFetch('/api/siwes/update', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           ...editForm
         })
       })

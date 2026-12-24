@@ -1,4 +1,4 @@
-import API_URL from '../api'
+import { apiFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -28,18 +28,34 @@ function ExamCard() {
 
   const fetchData = async (studentData) => {
     try {
-      const coursesRes = await fetch(
-        `${API_URL}/api/courses/registered?student_id=${studentData.id}&session=${SESSION}&semester=${SEMESTER}`
-      )
+      const [coursesRes, paymentRes, feesRes] = await Promise.all([
+        apiFetch(`/api/courses/registered?student_id=${studentData.id}&session=${encodeURIComponent(SESSION)}&semester=${SEMESTER}`),
+        apiFetch(`/api/payments/status?student_id=${studentData.id}&session=${encodeURIComponent(SESSION)}`),
+        apiFetch(`/api/payments/fees?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}&session=${encodeURIComponent(SESSION)}`)
+      ])
+
+      if (!coursesRes.ok || !paymentRes.ok) {
+        throw new Error('Server error')
+      }
+
       const coursesData = await coursesRes.json()
       setRegisteredCourses(coursesData.registered || [])
 
-      const paymentRes = await fetch(
-        `${API_URL}/api/payments/status?student_id=${studentData.id}&session=${SESSION}`
-      )
       const paymentData = await paymentRes.json()
-      const paid = paymentData.payments?.find(p => p.status === 'paid')
-      setPaymentStatus(paid || null)
+      const paidPayments = (paymentData.payments || []).filter(p => p.status === 'paid')
+      const combinedPaid = paidPayments.find(p => p.fee_type === 'Combined School Fees')
+
+      let clearedPayment = combinedPaid || null
+      if (!clearedPayment && feesRes.ok) {
+        const feesData = await feesRes.json()
+        const compulsoryFees = (feesData.fees || []).filter(f => f.is_compulsory)
+        const paidTypes = new Set(paidPayments.map(p => p.fee_type))
+        if (compulsoryFees.length > 0 && compulsoryFees.every(f => paidTypes.has(f.fee_type))) {
+          clearedPayment = paidPayments[0]
+        }
+      }
+
+      setPaymentStatus(clearedPayment)
     } catch (err) {
       setError('Failed to load exam card data')
     }

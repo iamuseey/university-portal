@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import API_URL from '../api'
+import { apiFetch } from '../api'
 
 function StudentLogin() {
   const [matricNo, setMatricNo] = useState('')
@@ -16,11 +16,8 @@ function StudentLogin() {
     }
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/student/login`, {
+      const response = await apiFetch('/api/auth/student/login', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify({
           matric_no: matricNo,
           password
@@ -36,6 +33,7 @@ function StudentLogin() {
           first_login: Boolean(Number(data.student.first_login)) // 1/"1"/true = true, 0/"0"/false = false
         }
 
+        localStorage.clear()
         localStorage.setItem('token', data.token)
         localStorage.setItem('student', JSON.stringify(studentData))
 

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import API_URL from '../api'
+import { apiFetch } from '../api'
 import Navbar from '../components/Navbar'
 import { adminLinks } from '../links'
 
@@ -44,14 +44,19 @@ function AddStudent() {
         program_id: ''
       }))
 
+      setDepartments([])
       setPrograms([])
 
-      const res = await fetch(
-        `${API_URL}/api/auth/departments/${value}`
-      )
+      if (!value) return
 
-      const data = await res.json()
-      setDepartments(data)
+      try {
+        const res = await apiFetch(`/api/auth/departments/${encodeURIComponent(value)}`)
+        if (!res.ok) throw new Error('Failed to load departments')
+        const data = await res.json()
+        setDepartments(data)
+      } catch (err) {
+        setError('Failed to load departments')
+      }
     }
 
     if (name === 'department_id') {
@@ -61,12 +66,18 @@ function AddStudent() {
         program_id: ''
       }))
 
-      const res = await fetch(
-        `${API_URL}/api/auth/programs/${value}`
-      )
+      setPrograms([])
 
-      const data = await res.json()
-      setPrograms(data)
+      if (!value) return
+
+      try {
+        const res = await apiFetch(`/api/auth/programs/${encodeURIComponent(value)}`)
+        if (!res.ok) throw new Error('Failed to load programs')
+        const data = await res.json()
+        setPrograms(data)
+      } catch (err) {
+        setError('Failed to load programs')
+      }
     }
   }
 
@@ -76,9 +87,14 @@ function AddStudent() {
   }, [])
 
   const fetchFaculties = async () => {
-    const res = await fetch(`${API_URL}/api/auth/faculties`)
-    const data = await res.json()
-    setFaculties(data)
+    try {
+      const res = await apiFetch('/api/auth/faculties')
+      if (!res.ok) throw new Error('Failed to load faculties')
+      const data = await res.json()
+      setFaculties(data)
+    } catch (err) {
+      setError('Failed to load faculties')
+    }
   }
 
   const handleSubmit = async (e) => {
@@ -89,11 +105,8 @@ function AddStudent() {
     setError('')
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/students/create`, {
+      const response = await apiFetch('/api/auth/students/create', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify(formData)
       })
 

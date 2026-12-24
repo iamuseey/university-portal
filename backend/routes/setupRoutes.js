@@ -1,6 +1,8 @@
 const express = require('express')
 const router = express.Router()
 
+const { auth, requireRole } = require('../middleware/authMiddleware')
+
 const {
   getFaculties,
   getDepartments,
@@ -8,12 +10,12 @@ const {
   generateMatricNumber
 } = require('../controllers/setupController')
 
-router.get('/faculties', getFaculties)
+router.get('/faculties', auth, getFaculties)
 
-router.get('/departments/:facultyId', getDepartments)
+router.get('/departments/:facultyId', auth, getDepartments)
 
-router.get('/programs/:departmentId', getPrograms)
+router.get('/programs/:departmentId', auth, getPrograms)
 
-router.get('/generate-matric', generateMatricNumber)
+router.get('/generate-matric', auth, requireRole('admin'), generateMatricNumber)
 
 module.exports = router

@@ -1,4 +1,4 @@
-import API_URL from '../api'
+import { apiFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -34,8 +34,8 @@ function FeePayment() {
     setLoadingFees(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/payments/fees?level=${studentData.level}&department=${studentData.department}&session=${SESSION}`
+      const response = await apiFetch(
+        `/api/payments/fees?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}&session=${encodeURIComponent(SESSION)}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
@@ -54,8 +54,8 @@ function FeePayment() {
     setLoadingPayment(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/payments/status?student_id=${studentData.id}&session=${SESSION}`
+      const response = await apiFetch(
+        `/api/payments/status?student_id=${studentData.id}&session=${encodeURIComponent(SESSION)}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
@@ -74,14 +74,11 @@ function FeePayment() {
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/api/payments/generate`, {
+      const response = await apiFetch('/api/payments/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           session: SESSION,
-          fee_type: 'Combined School Fees',
-          amount: totalAmount
+          fee_type: 'Combined School Fees'
         })
       })
       const data = await response.json()
@@ -102,9 +99,8 @@ function FeePayment() {
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/api/payments/confirm`, {
+      const response = await apiFetch('/api/payments/confirm', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           payment_id: payment.id,
           remita_rrr: payment.remita_rrr

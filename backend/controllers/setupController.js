@@ -90,23 +90,16 @@ const generateMatricNumber = async (req, res) => {
 
     const code = deptResult.rows[0].department_code
 
-    // Find the latest matric number
+    // Find the highest numeric matric serial (safe past 999)
     const result = await pool.query(
-      `SELECT matric_no
+      `SELECT COALESCE(MAX(CAST(SPLIT_PART(matric_no, '/', 3) AS INTEGER)), 0) AS max_serial
        FROM students
        WHERE matric_no LIKE $1
-       ORDER BY matric_no DESC
-       LIMIT 1`,
+       AND SPLIT_PART(matric_no, '/', 3) ~ '^[0-9]+$'`,
       [`${code}/${session}/%`]
     )
 
-    let nextNumber = 1
-
-    if (result.rows.length > 0) {
-      const lastMatric = result.rows[0].matric_no
-      const serial = parseInt(lastMatric.split('/')[2])
-      nextNumber = serial + 1
-    }
+    const nextNumber = Number(result.rows[0].max_serial) + 1
 
     const matricNo =
       `${code}/${session}/${String(nextNumber).padStart(3, '0')}`
