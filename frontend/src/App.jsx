@@ -6,6 +6,7 @@ import StudentDashboard from './pages/StudentDashboard'
 import StaffDashboard from './pages/StaffDashboard'
 import AdminDashboard from './pages/AdminDashboard'
 import HODDashboard from './pages/HODDashboard'
+import HODResultsApproval from './pages/HODResultsApproval'
 import CourseRegistration from './pages/CourseRegistration'
 import FeePayment from './pages/FeePayment'
 import ResultsPage from './pages/ResultsPage'
@@ -118,6 +119,11 @@ function App() {
         <Route path="/hod/dashboard" element={
           <ProtectedRoute allowedRoles={HOD_ROLES}>
             <HODDashboard />
+          </ProtectedRoute>
+        } />
+        <Route path="/hod/results" element={
+          <ProtectedRoute allowedRoles={HOD_ROLES}>
+            <HODResultsApproval />
           </ProtectedRoute>
         } />
 

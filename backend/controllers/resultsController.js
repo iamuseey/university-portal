@@ -22,6 +22,10 @@ const getStudentResults = async (req, res) => {
     `
     const params = [resolved.studentId]
 
+    if (req.user.role === 'student') {
+      query += ` AND r.status = 'approved'`
+    }
+
     if (session) {
       query += ` AND r.session = $${params.length + 1}`
       params.push(session)
@@ -71,10 +75,12 @@ const getStudentSessions = async (req, res) => {
       return res.status(resolved.status).json({ message: resolved.error })
     }
 
+    const approvedClause = req.user.role === 'student' ? ` AND status = 'approved'` : ''
+
     const sessions = await pool.query(
       `SELECT DISTINCT session, semester 
        FROM results 
-       WHERE student_id = $1 
+       WHERE student_id = $1${approvedClause}
        ORDER BY session DESC, semester ASC`,
       [resolved.studentId]
     )

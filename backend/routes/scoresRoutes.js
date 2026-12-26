@@ -5,12 +5,20 @@ const {
   getStudentsForCourse,
   saveScores,
   submitScores,
-  approveScores
+  getSubmissions,
+  getSubmissionDetails,
+  approveScores,
+  rejectScores
 } = require('../controllers/scoresController')
 
 router.get('/students', auth, requireRole(...SCORING_ROLES), getStudentsForCourse)
 router.post('/save', auth, requireRole(...SCORING_ROLES), saveScores)
 router.post('/submit', auth, requireRole(...SCORING_ROLES), submitScores)
+
+// HOD / Dean / Admin review and approval routes
+router.get('/submissions', auth, requireRole(...HOD_ROLES), getSubmissions)
+router.get('/submission-details', auth, requireRole(...HOD_ROLES), getSubmissionDetails)
 router.post('/approve', auth, requireRole(...HOD_ROLES), approveScores)
+router.post('/reject', auth, requireRole(...HOD_ROLES), rejectScores)
 
 module.exports = router
