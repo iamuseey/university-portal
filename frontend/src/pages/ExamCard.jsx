@@ -1,4 +1,4 @@
-import { apiFetch } from '../api'
+import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -8,12 +8,11 @@ function ExamCard() {
   const [student, setStudent] = useState(null)
   const [registeredCourses, setRegisteredCourses] = useState([])
   const [paymentStatus, setPaymentStatus] = useState(null)
+  const [SESSION, setSession] = useState(DEFAULT_ACADEMIC_SETTINGS.current_session)
+  const [SEMESTER, setSemester] = useState(DEFAULT_ACADEMIC_SETTINGS.current_semester)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const navigate = useNavigate()
-
-  const SESSION = '2025/2026'
-  const SEMESTER = 1
 
   useEffect(() => {
     const savedStudent = localStorage.getItem('student')
@@ -23,15 +22,22 @@ function ExamCard() {
     }
     const studentData = JSON.parse(savedStudent)
     setStudent(studentData)
-    fetchData(studentData)
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      setSemester(settings.current_semester)
+      fetchData(studentData, settings.current_session, settings.current_semester)
+    }
+    init()
   }, [])
 
-  const fetchData = async (studentData) => {
+  const fetchData = async (studentData, session = SESSION, semester = SEMESTER) => {
     try {
       const [coursesRes, paymentRes, feesRes] = await Promise.all([
-        apiFetch(`/api/courses/registered?student_id=${studentData.id}&session=${encodeURIComponent(SESSION)}&semester=${SEMESTER}`),
-        apiFetch(`/api/payments/status?student_id=${studentData.id}&session=${encodeURIComponent(SESSION)}`),
-        apiFetch(`/api/payments/fees?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}&session=${encodeURIComponent(SESSION)}`)
+        apiFetch(`/api/courses/registered?student_id=${studentData.id}&session=${encodeURIComponent(session)}&semester=${semester}`),
+        apiFetch(`/api/payments/status?student_id=${studentData.id}&session=${encodeURIComponent(session)}`),
+        apiFetch(`/api/payments/fees?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}&session=${encodeURIComponent(session)}`)
       ])
 
       if (!coursesRes.ok || !paymentRes.ok) {

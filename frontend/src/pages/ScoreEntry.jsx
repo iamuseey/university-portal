@@ -1,4 +1,4 @@
-import { apiFetch, HOD_ROLES } from '../api'
+import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS, HOD_ROLES } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -11,14 +11,13 @@ function ScoreEntry() {
   const [selectedCourse, setSelectedCourse] = useState(null)
   const [students, setStudents] = useState([])
   const [scores, setScores] = useState({})
+  const [SESSION, setSession] = useState(DEFAULT_ACADEMIC_SETTINGS.current_session)
+  const [SEMESTER, setSemester] = useState(DEFAULT_ACADEMIC_SETTINGS.current_semester)
   const [loading, setLoading] = useState(true)
   const [loadingStudents, setLoadingStudents] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const navigate = useNavigate()
-
-  const SESSION = '2025/2026'
-  const SEMESTER = 1
 
   useEffect(() => {
     const savedStaff = localStorage.getItem('staff')
@@ -28,7 +27,14 @@ function ScoreEntry() {
     }
     const staffData = JSON.parse(savedStaff)
     setStaff(staffData)
-    fetchCourses(staffData, '300')
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      setSemester(settings.current_semester)
+      fetchCourses(staffData, '300')
+    }
+    init()
   }, [])
 
   const fetchCourses = async (staffData, level = selectedLevel) => {

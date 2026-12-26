@@ -1,4 +1,4 @@
-import { apiFetch } from '../api'
+import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -9,6 +9,7 @@ function FeePayment() {
   const [fees, setFees] = useState([])
   const [payment, setPayment] = useState(null)
   const [totalAmount, setTotalAmount] = useState(0)
+  const [SESSION, setSession] = useState(DEFAULT_ACADEMIC_SETTINGS.current_session)
   const [loading, setLoading] = useState(true)
   const [loadingFees, setLoadingFees] = useState(true)
   const [loadingPayment, setLoadingPayment] = useState(true)
@@ -16,7 +17,6 @@ function FeePayment() {
   const [error, setError] = useState('')
 
   const navigate = useNavigate()
-  const SESSION = '2025/2026'
 
   useEffect(() => {
     const savedStudent = localStorage.getItem('student')
@@ -26,16 +26,22 @@ function FeePayment() {
     }
     const studentData = JSON.parse(savedStudent)
     setStudent(studentData)
-    fetchFees(studentData)
-    fetchPaymentStatus(studentData)
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      fetchFees(studentData, settings.current_session)
+      fetchPaymentStatus(studentData, settings.current_session)
+    }
+    init()
   }, [])
 
-  const fetchFees = async (studentData) => {
+  const fetchFees = async (studentData, session = SESSION) => {
     setLoadingFees(true)
     setError('')
     try {
       const response = await apiFetch(
-        `/api/payments/fees?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}&session=${encodeURIComponent(SESSION)}`
+        `/api/payments/fees?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}&session=${encodeURIComponent(session)}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
@@ -50,12 +56,12 @@ function FeePayment() {
     setLoading(false)
   }
 
-  const fetchPaymentStatus = async (studentData) => {
+  const fetchPaymentStatus = async (studentData, session = SESSION) => {
     setLoadingPayment(true)
     setError('')
     try {
       const response = await apiFetch(
-        `/api/payments/status?student_id=${studentData.id}&session=${encodeURIComponent(SESSION)}`
+        `/api/payments/status?student_id=${studentData.id}&session=${encodeURIComponent(session)}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()

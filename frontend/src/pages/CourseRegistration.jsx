@@ -1,4 +1,4 @@
-import { apiFetch } from '../api'
+import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -9,6 +9,8 @@ function CourseRegistration() {
   const [availableCourses, setAvailableCourses] = useState([])
   const [registeredCourses, setRegisteredCourses] = useState([])
   const [totalUnits, setTotalUnits] = useState(0)
+  const [SESSION, setSession] = useState(DEFAULT_ACADEMIC_SETTINGS.current_session)
+  const [SEMESTER, setSemester] = useState(DEFAULT_ACADEMIC_SETTINGS.current_semester)
   const [loading, setLoading] = useState(true)
   const [loadingCourses, setLoadingCourses] = useState(true)
   const [loadingRegistered, setLoadingRegistered] = useState(true)
@@ -16,8 +18,6 @@ function CourseRegistration() {
   const [error, setError] = useState('')
 
   const navigate = useNavigate()
-  const SESSION = '2025/2026'
-  const SEMESTER = 1
 
   useEffect(() => {
     const savedStudent = localStorage.getItem('student')
@@ -27,8 +27,15 @@ function CourseRegistration() {
     }
     const studentData = JSON.parse(savedStudent)
     setStudent(studentData)
-    fetchCourses(studentData)
-    fetchRegistered(studentData)
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      setSemester(settings.current_semester)
+      fetchCourses(studentData)
+      fetchRegistered(studentData, settings.current_session, settings.current_semester)
+    }
+    init()
   }, [])
 
   const fetchCourses = async (studentData) => {
@@ -49,12 +56,12 @@ function CourseRegistration() {
     setLoading(false)
   }
 
-  const fetchRegistered = async (studentData) => {
+  const fetchRegistered = async (studentData, session = SESSION, semester = SEMESTER) => {
     setLoadingRegistered(true)
     setError('')
     try {
       const response = await apiFetch(
-        `/api/courses/registered?student_id=${studentData.id}&session=${encodeURIComponent(SESSION)}&semester=${SEMESTER}`
+        `/api/courses/registered?student_id=${studentData.id}&session=${encodeURIComponent(session)}&semester=${semester}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()

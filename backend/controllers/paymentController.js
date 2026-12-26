@@ -178,7 +178,7 @@ const generatePayment = async (req, res) => {
   }
 }
 
-// Confirm payment (simulated; replace with server-side Remita webhook verification in production)
+// Confirm payment (bursar/admin in all envs; student self-confirm allowed only in local/dev simulation)
 const confirmPayment = async (req, res) => {
   try {
     const { payment_id, remita_rrr } = req.body
@@ -188,6 +188,13 @@ const confirmPayment = async (req, res) => {
     }
 
     const isApprover = PAYMENT_APPROVER_ROLES.includes(req.user.role)
+
+    if (!isApprover && process.env.NODE_ENV === 'production') {
+      return res.status(403).json({
+        message: 'Self-confirmation is disabled in production. Payments must be verified by Bursar or Remita.'
+      })
+    }
+
     let params = [payment_id, remita_rrr]
     let ownershipClause = ''
 

@@ -7,21 +7,11 @@ const {
   studentLogin,
   staffLogin,
   adminLogin,
-
-  getFaculties,
-  getDepartments,
-  getPrograms,
-
   getAllStudents,
   toggleStudentStatus,
   addStudent,
   changePassword
 } = require('../controllers/authController')
-
-// Dropdown data routes - authenticated users only
-router.get('/faculties', auth, getFaculties)
-router.get('/departments/:faculty_id', auth, getDepartments)
-router.get('/programs/:department_id', auth, getPrograms)
 
 // Public login routes
 router.post('/student/login', studentLogin)

@@ -84,4 +84,25 @@ export async function apiFetch(path, options = {}) {
   return response
 }
 
+export const DEFAULT_ACADEMIC_SETTINGS = {
+  current_session: '2025/2026',
+  current_semester: 1,
+  admission_session: '2026/2027'
+}
+
+export async function fetchAcademicSettings() {
+  try {
+    const response = await apiFetch('/api/academic/current')
+    if (!response.ok) return DEFAULT_ACADEMIC_SETTINGS
+    const data = await response.json()
+    return {
+      current_session: data.current_session || DEFAULT_ACADEMIC_SETTINGS.current_session,
+      current_semester: Number(data.current_semester) || DEFAULT_ACADEMIC_SETTINGS.current_semester,
+      admission_session: data.admission_session || DEFAULT_ACADEMIC_SETTINGS.admission_session
+    }
+  } catch {
+    return DEFAULT_ACADEMIC_SETTINGS
+  }
+}
+
 export default API_URL
