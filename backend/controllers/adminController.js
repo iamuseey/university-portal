@@ -1,6 +1,8 @@
+const bcrypt = require('bcryptjs')
 const pool = require('../config/db')
 
 const VALID_LEVELS = [100, 200, 300, 400, 500, 600]
+const VALID_STAFF_ROLES = ['lecturer', 'hod', 'dean', 'bursar', 'staff']
 const SESSION_PATTERN = /^\d{4}\/\d{4}$/
 
 // GET /api/admin/departments
@@ -324,6 +326,232 @@ const deleteFee = async (req, res) => {
   }
 }
 
+// GET /api/admin/staff
+const getStaff = async (req, res) => {
+  try {
+    const { search, department, role } = req.query
+    const params = []
+    let query = `
+      SELECT
+        s.id,
+        s.user_id,
+        s.staff_id,
+        s.department,
+        s.faculty,
+        s.rank,
+        s.qualification,
+        u.full_name,
+        u.email,
+        u.phone,
+        u.role,
+        u.is_active,
+        u.first_login,
+        u.created_at
+      FROM staff s
+      JOIN users u ON s.user_id = u.id
+      WHERE 1=1
+    `
+
+    if (search) {
+      params.push(`%${search}%`)
+      query += ` AND (u.full_name ILIKE $${params.length} OR s.staff_id ILIKE $${params.length} OR u.email ILIKE $${params.length})`
+    }
+    if (department) {
+      params.push(department)
+      query += ` AND s.department = $${params.length}`
+    }
+    if (role) {
+      params.push(role)
+      query += ` AND u.role = $${params.length}`
+    }
+
+    query += ` ORDER BY s.staff_id ASC`
+    const result = await pool.query(query, params)
+    res.json({ staff: result.rows, total: result.rows.length })
+  } catch (error) {
+    console.error('Admin get staff error:', error)
+    res.status(500).json({ message: 'Server error' })
+  }
+}
+
+// POST /api/admin/staff
+const createStaff = async (req, res) => {
+  const {
+    full_name,
+    email,
+    phone,
+    staff_id,
+    department,
+    faculty,
+    role = 'lecturer',
+    rank,
+    qualification
+  } = req.body
+
+  if (!full_name || !email || !department || !faculty || !role) {
+    return res.status(400).json({ message: 'full_name, email, department, faculty, and role are required' })
+  }
+
+  if (!VALID_STAFF_ROLES.includes(role)) {
+    return res.status(400).json({ message: `role must be one of: ${VALID_STAFF_ROLES.join(', ')}` })
+  }
+
+  const client = await pool.connect()
+
+  try {
+    await client.query('BEGIN')
+
+    let finalStaffId = staff_id && String(staff_id).trim() !== ''
+      ? String(staff_id).trim().toUpperCase()
+      : null
+
+    if (!finalStaffId) {
+      const year = new Date().getFullYear()
+      const lockKey = `STAFF/${year}`
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockKey])
+      const lastRes = await client.query(
+        `SELECT COALESCE(MAX(CAST(SPLIT_PART(staff_id, '/', 3) AS INTEGER)), 0) AS max_serial
+         FROM staff
+         WHERE staff_id LIKE $1
+         AND SPLIT_PART(staff_id, '/', 3) ~ '^[0-9]+$'`,
+        [`STAFF/${year}/%`]
+      )
+      const nextSerial = Number(lastRes.rows[0].max_serial) + 1
+      finalStaffId = `STAFF/${year}/${String(nextSerial).padStart(3, '0')}`
+    }
+
+    const passwordHash = await bcrypt.hash(finalStaffId, 10)
+
+    const userRes = await client.query(
+      `INSERT INTO users (full_name, email, phone, password_hash, role, is_active, first_login)
+       VALUES ($1, $2, $3, $4, $5, true, true)
+       RETURNING id`,
+      [String(full_name).trim(), String(email).trim(), phone || null, passwordHash, role]
+    )
+
+    const userId = userRes.rows[0].id
+
+    const staffRes = await client.query(
+      `INSERT INTO staff (user_id, staff_id, department, faculty, rank, qualification)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [userId, finalStaffId, String(department).trim(), String(faculty).trim(), rank || null, qualification || null]
+    )
+
+    await client.query('COMMIT')
+
+    res.status(201).json({
+      message: 'Staff account created successfully',
+      staff_id: finalStaffId,
+      staff: {
+        ...staffRes.rows[0],
+        full_name: String(full_name).trim(),
+        email: String(email).trim(),
+        phone: phone || null,
+        role,
+        is_active: true,
+        first_login: true
+      }
+    })
+  } catch (error) {
+    await client.query('ROLLBACK')
+    if (error.code === '23505') {
+      return res.status(409).json({ message: 'A user with this email or staff ID already exists' })
+    }
+    console.error('Admin create staff error:', error)
+    res.status(500).json({ message: 'Server error' })
+  } finally {
+    client.release()
+  }
+}
+
+// PUT /api/admin/staff/:id
+const updateStaff = async (req, res) => {
+  const staffTableId = Number(req.params.id)
+  if (!Number.isInteger(staffTableId) || staffTableId <= 0) {
+    return res.status(400).json({ message: 'Invalid staff id' })
+  }
+
+  const { full_name, phone, department, faculty, role, rank, qualification } = req.body
+  if (!full_name || !department || !faculty || !role) {
+    return res.status(400).json({ message: 'full_name, department, faculty, and role are required' })
+  }
+  if (!VALID_STAFF_ROLES.includes(role)) {
+    return res.status(400).json({ message: `role must be one of: ${VALID_STAFF_ROLES.join(', ')}` })
+  }
+
+  const client = await pool.connect()
+
+  try {
+    await client.query('BEGIN')
+
+    const staffRes = await client.query(
+      `UPDATE staff
+       SET department = $1, faculty = $2, rank = $3, qualification = $4
+       WHERE id = $5
+       RETURNING *`,
+      [String(department).trim(), String(faculty).trim(), rank || null, qualification || null, staffTableId]
+    )
+
+    if (staffRes.rowCount === 0) {
+      await client.query('ROLLBACK')
+      return res.status(404).json({ message: 'Staff member not found' })
+    }
+
+    const userId = staffRes.rows[0].user_id
+    await client.query(
+      `UPDATE users
+       SET full_name = $1, phone = $2, role = $3
+       WHERE id = $4`,
+      [String(full_name).trim(), phone || null, role, userId]
+    )
+
+    await client.query('COMMIT')
+    res.json({
+      message: 'Staff account updated successfully',
+      staff: staffRes.rows[0]
+    })
+  } catch (error) {
+    await client.query('ROLLBACK')
+    console.error('Admin update staff error:', error)
+    res.status(500).json({ message: 'Server error' })
+  } finally {
+    client.release()
+  }
+}
+
+// POST /api/admin/staff/toggle
+const toggleStaffStatus = async (req, res) => {
+  try {
+    const { user_id, is_active } = req.body
+
+    if (!user_id || typeof is_active !== 'boolean') {
+      return res.status(400).json({ message: 'user_id and boolean is_active are required' })
+    }
+
+    if (Number(user_id) === Number(req.user.id)) {
+      return res.status(400).json({ message: 'Cannot change status of your own account' })
+    }
+
+    const result = await pool.query(
+      `UPDATE users
+       SET is_active = $1
+       WHERE id = $2 AND role = ANY($3::text[])
+       RETURNING id`,
+      [is_active, user_id, VALID_STAFF_ROLES]
+    )
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ message: 'Staff account not found' })
+    }
+
+    res.json({ message: `Staff account ${is_active ? 'activated' : 'deactivated'} successfully` })
+  } catch (error) {
+    console.error('Admin toggle staff status error:', error)
+    res.status(500).json({ message: 'Server error' })
+  }
+}
+
 module.exports = {
   getAllDepartments,
   getCourses,
@@ -333,5 +561,9 @@ module.exports = {
   getFees,
   createFee,
   updateFee,
-  deleteFee
+  deleteFee,
+  getStaff,
+  createStaff,
+  updateStaff,
+  toggleStaffStatus
 }

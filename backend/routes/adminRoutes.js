@@ -11,7 +11,11 @@ const {
   getFees,
   createFee,
   updateFee,
-  deleteFee
+  deleteFee,
+  getStaff,
+  createStaff,
+  updateStaff,
+  toggleStaffStatus
 } = require('../controllers/adminController')
 
 // All /api/admin endpoints require an authenticated admin
@@ -28,5 +32,10 @@ router.get('/fees', getFees)
 router.post('/fees', createFee)
 router.put('/fees/:id', updateFee)
 router.delete('/fees/:id', deleteFee)
+
+router.get('/staff', getStaff)
+router.post('/staff', createStaff)
+router.put('/staff/:id', updateStaff)
+router.post('/staff/toggle', toggleStaffStatus)
 
 module.exports = router

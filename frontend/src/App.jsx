@@ -19,6 +19,7 @@ import AddStudent from './pages/AddStudent'
 import AdminSettings from './pages/AdminSettings'
 import AdminCourses from './pages/AdminCourses'
 import AdminFees from './pages/AdminFees'
+import AdminStaff from './pages/AdminStaff'
 import ChangePassword from './pages/ChangePassword'
 import ProtectedRoute from './ProtectedRoute'
 import { STAFF_ROLES, HOD_ROLES } from './api'
@@ -139,6 +140,11 @@ function App() {
         <Route path="/admin/students" element={
           <ProtectedRoute allowedRoles={['admin']}>
             <StudentManagement />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/staff" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminStaff />
           </ProtectedRoute>
         } />
         <Route path="/admin/add-student" element={
