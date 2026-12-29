@@ -5,7 +5,13 @@ import { apiFetch } from '../api'
 import { studentLinks } from '../links'
 
 function SIWESPage() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
   const [siwes, setSiwes] = useState(null)
   const [logs, setLogs] = useState([])
   const [activeTab, setActiveTab] = useState('details')
@@ -34,17 +40,6 @@ function SIWESPage() {
 
   const navigate = useNavigate()
 
-  useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-    if (!savedStudent) {
-      navigate('/login')
-      return
-    }
-    const studentData = JSON.parse(savedStudent)
-    setStudent(studentData)
-    fetchSiwes(studentData)
-  }, [])
-
   const fetchSiwes = async (studentData) => {
     try {
       const response = await apiFetch(
@@ -66,11 +61,45 @@ function SIWESPage() {
           end_date: data.siwes.end_date?.split('T')[0] || ''
         })
       }
-    } catch (err) {
+    } catch {
       setError('Failed to load SIWES data')
     }
     setLoading(false)
   }
+
+  useEffect(() => {
+    if (!student) {
+      navigate('/login')
+      return
+    }
+    const init = async () => {
+      try {
+        const response = await apiFetch(
+          `/api/siwes/details?student_id=${student.id}`
+        )
+        if (!response.ok) throw new Error('Server error')
+        const data = await response.json()
+        setSiwes(data.siwes)
+        setLogs(data.logs || [])
+
+        if (data.siwes) {
+          setEditForm({
+            company_name: data.siwes.company_name || '',
+            company_address: data.siwes.company_address || '',
+            supervisor_name: data.siwes.supervisor_name || '',
+            supervisor_phone: data.siwes.supervisor_phone || '',
+            supervisor_email: data.siwes.supervisor_email || '',
+            start_date: data.siwes.start_date?.split('T')[0] || '',
+            end_date: data.siwes.end_date?.split('T')[0] || ''
+          })
+        }
+      } catch {
+        setError('Failed to load SIWES data')
+      }
+      setLoading(false)
+    }
+    init()
+  }, [navigate, student])
 
   const handleSubmitLog = async () => {
     setMessage('')
@@ -106,7 +135,7 @@ function SIWESPage() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to submit log')
     }
   }
@@ -132,7 +161,7 @@ function SIWESPage() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to update details')
     }
   }

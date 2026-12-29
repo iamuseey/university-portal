@@ -101,7 +101,7 @@ function ChangePassword() {
       } else {
         setError(data.message || 'Failed to change password')
       }
-    } catch (err) {
+    } catch {
       setError('Cannot connect to server. Try again.')
     } finally {
       setLoading(false)

@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom'
-import { getDashboardPath, getLoginPath, parseTokenPayload } from './api'
+import { getDashboardPath, getLoginPath, isTokenExpired, parseTokenPayload } from './api'
 
 function ProtectedRoute({ children, allowedRoles }) {
   const token = localStorage.getItem('token')
@@ -10,9 +10,8 @@ function ProtectedRoute({ children, allowedRoles }) {
   }
 
   const payload = parseTokenPayload(token)
-  const isExpired = payload?.exp && payload.exp * 1000 < Date.now()
 
-  if (!payload || isExpired) {
+  if (!payload || isTokenExpired(payload)) {
     const loginPath = getLoginPath(payload?.role)
     localStorage.clear()
     return <Navigate to={loginPath} replace />

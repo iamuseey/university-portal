@@ -5,7 +5,13 @@ import Navbar from '../components/Navbar'
 import { studentLinks } from '../links'
 
 function FeePayment() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
   const [fees, setFees] = useState([])
   const [payment, setPayment] = useState(null)
   const [totalAmount, setTotalAmount] = useState(0)
@@ -18,44 +24,6 @@ function FeePayment() {
 
   const navigate = useNavigate()
 
-  useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-    if (!savedStudent) {
-      navigate('/login')
-      return
-    }
-    const studentData = JSON.parse(savedStudent)
-    setStudent(studentData)
-
-    const init = async () => {
-      const settings = await fetchAcademicSettings()
-      setSession(settings.current_session)
-      fetchFees(studentData, settings.current_session)
-      fetchPaymentStatus(studentData, settings.current_session)
-    }
-    init()
-  }, [])
-
-  const fetchFees = async (studentData, session = SESSION) => {
-    setLoadingFees(true)
-    setError('')
-    try {
-      const response = await apiFetch(
-        `/api/payments/fees?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}&session=${encodeURIComponent(session)}`
-      )
-      if (!response.ok) throw new Error('Server error')
-      const data = await response.json()
-      setFees(data.fees || [])
-      setTotalAmount(data.total_amount || 0)
-    } catch (err) {
-      setError('Failed to load fee structure')
-      setFees([])
-      setTotalAmount(0)
-    }
-    setLoadingFees(false)
-    setLoading(false)
-  }
-
   const fetchPaymentStatus = async (studentData, session = SESSION) => {
     setLoadingPayment(true)
     setError('')
@@ -67,13 +35,59 @@ function FeePayment() {
       const data = await response.json()
       const combined = data.payments?.find(p => p.fee_type === 'Combined School Fees')
       setPayment(combined || null)
-    } catch (err) {
+    } catch {
       setError('Failed to load payment status')
       setPayment(null)
     }
     setLoadingPayment(false)
     setLoading(false)
   }
+
+  useEffect(() => {
+    if (!student) {
+      navigate('/login')
+      return
+    }
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      setLoadingFees(true)
+      setLoadingPayment(true)
+      setError('')
+
+      const [feesRes, statusRes] = await Promise.allSettled([
+        apiFetch(`/api/payments/fees?level=${encodeURIComponent(student.level)}&department=${encodeURIComponent(student.department)}&session=${encodeURIComponent(settings.current_session)}`),
+        apiFetch(`/api/payments/status?student_id=${student.id}&session=${encodeURIComponent(settings.current_session)}`)
+      ])
+
+      try {
+        if (feesRes.status !== 'fulfilled' || !feesRes.value.ok) throw new Error('Server error')
+        const data = await feesRes.value.json()
+        setFees(data.fees || [])
+        setTotalAmount(data.total_amount || 0)
+      } catch {
+        setError('Failed to load fee structure')
+        setFees([])
+        setTotalAmount(0)
+      }
+      setLoadingFees(false)
+
+      try {
+        if (statusRes.status !== 'fulfilled' || !statusRes.value.ok) throw new Error('Server error')
+        const data = await statusRes.value.json()
+        const combined = data.payments?.find(p => p.fee_type === 'Combined School Fees')
+        setPayment(combined || null)
+      } catch {
+        setError('Failed to load payment status')
+        setPayment(null)
+      }
+      setLoadingPayment(false)
+      setLoading(false)
+    }
+
+    init()
+  }, [navigate, student])
 
   const handleGenerateRRR = async () => {
     setMessage('')
@@ -94,7 +108,7 @@ function FeePayment() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to generate RRR')
     }
     setLoading(false)
@@ -119,7 +133,7 @@ function FeePayment() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to confirm payment')
     }
     setLoading(false)

@@ -5,7 +5,13 @@ import Navbar from '../components/Navbar'
 import { staffLinks, hodLinks } from '../links'
 
 function ScoreEntry() {
-  const [staff, setStaff] = useState(null)
+  const [staff] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('staff'))
+    } catch {
+      return null
+    }
+  })
   const [courses, setCourses] = useState([])
   const [selectedLevel, setSelectedLevel] = useState('300')
   const [selectedCourse, setSelectedCourse] = useState(null)
@@ -19,24 +25,6 @@ function ScoreEntry() {
   const [error, setError] = useState('')
   const navigate = useNavigate()
 
-  useEffect(() => {
-    const savedStaff = localStorage.getItem('staff')
-    if (!savedStaff) {
-      navigate('/staff/login')
-      return
-    }
-    const staffData = JSON.parse(savedStaff)
-    setStaff(staffData)
-
-    const init = async () => {
-      const settings = await fetchAcademicSettings()
-      setSession(settings.current_session)
-      setSemester(settings.current_semester)
-      fetchCourses(staffData, '300')
-    }
-    init()
-  }, [])
-
   const fetchCourses = async (staffData, level = selectedLevel) => {
     setLoading(true)
     setError('')
@@ -47,12 +35,42 @@ function ScoreEntry() {
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
       setCourses(data.courses || [])
-    } catch (err) {
+    } catch {
       setError('Failed to load courses')
       setCourses([])
     }
     setLoading(false)
   }
+
+  useEffect(() => {
+    if (!staff) {
+      navigate('/staff/login')
+      return
+    }
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      setSemester(settings.current_semester)
+
+      setLoading(true)
+      setError('')
+      try {
+        const response = await apiFetch(
+          `/api/courses/available?level=300&department=${encodeURIComponent(staff.department)}`
+        )
+        if (!response.ok) throw new Error('Server error')
+        const data = await response.json()
+        setCourses(data.courses || [])
+      } catch {
+        setError('Failed to load courses')
+        setCourses([])
+      }
+      setLoading(false)
+    }
+
+    init()
+  }, [navigate, staff])
 
   const handleLevelChange = (level) => {
     setSelectedLevel(level)
@@ -80,7 +98,7 @@ function ScoreEntry() {
         }
       })
       setScores(initialScores)
-    } catch (err) {
+    } catch {
       setError('Failed to load students')
       setStudents([])
     }
@@ -140,7 +158,7 @@ function ScoreEntry() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to save scores')
     }
     setLoading(false)
@@ -166,7 +184,7 @@ function ScoreEntry() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to submit results')
     }
     setLoading(false)

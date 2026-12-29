@@ -5,49 +5,65 @@ import Navbar from '../components/Navbar'
 import { adminLinks } from '../links'
 
 function StudentManagement() {
-  const [admin, setAdmin] = useState(null)
+  const [admin] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('admin'))
+    } catch {
+      return null
+    }
+  })
   const [students, setStudents] = useState([])
   const [filtered, setFiltered] = useState([])
   const [search, setSearch] = useState('')
   const [levelFilter, setLevelFilter] = useState('')
-  const [deptFilter, setDeptFilter] = useState('')
   const [selectedStudent, setSelectedStudent] = useState(null)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const navigate = useNavigate()
 
-  useEffect(() => {
-    const savedAdmin = localStorage.getItem('admin')
-    if (!savedAdmin) {
-      navigate('/admin/login')
-      return
-    }
-    setAdmin(JSON.parse(savedAdmin))
-    fetchStudents()
-  }, [])
-
-  const fetchStudents = async (searchTerm = '', level = '', dept = '') => {
+  const fetchStudents = async (searchTerm = '', level = '') => {
     setLoading(true)
     setError('')
     try {
       const params = new URLSearchParams()
       if (searchTerm) params.set('search', searchTerm)
       if (level) params.set('level', level)
-      if (dept) params.set('department', dept)
 
       const response = await apiFetch(`/api/auth/students?${params.toString()}`)
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
       setStudents(data.students || [])
       setFiltered(data.students || [])
-    } catch (err) {
+    } catch {
       setError('Failed to load students')
       setStudents([])
       setFiltered([])
     }
     setLoading(false)
   }
+
+  useEffect(() => {
+    if (!admin) {
+      navigate('/admin/login')
+      return
+    }
+    const init = async () => {
+      try {
+        const response = await apiFetch('/api/auth/students')
+        if (!response.ok) throw new Error('Server error')
+        const data = await response.json()
+        setStudents(data.students || [])
+        setFiltered(data.students || [])
+      } catch {
+        setError('Failed to load students')
+        setStudents([])
+        setFiltered([])
+      }
+      setLoading(false)
+    }
+    init()
+  }, [navigate, admin])
 
   const handleSearch = (value) => {
     setSearch(value)
@@ -60,7 +76,7 @@ function StudentManagement() {
 
   const handleLevelFilter = (value) => {
     setLevelFilter(value)
-    fetchStudents(search, value, deptFilter)
+    fetchStudents(search, value)
   }
 
   const handleToggleStatus = async (student) => {
@@ -77,14 +93,14 @@ function StudentManagement() {
       const data = await response.json()
       if (response.ok) {
         setMessage(data.message)
-        fetchStudents(search, levelFilter, deptFilter)
+        fetchStudents(search, levelFilter)
         if (selectedStudent?.matric_no === student.matric_no) {
           setSelectedStudent({ ...selectedStudent, is_active: !student.is_active })
         }
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to update status')
     }
   }

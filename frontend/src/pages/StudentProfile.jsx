@@ -2,19 +2,20 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 function StudentProfile() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
   const navigate = useNavigate()
 
   useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-
-    if (!savedStudent) {
+    if (!student) {
       navigate('/login')
-      return
     }
-
-    setStudent(JSON.parse(savedStudent))
-  }, [])
+  }, [navigate, student])
 
   if (!student) {
     return (

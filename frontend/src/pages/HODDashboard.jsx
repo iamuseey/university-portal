@@ -6,28 +6,29 @@ import { apiFetch, fetchAcademicSettings } from '../api'
 import * as Icons from 'react-icons/io5'
 
 function HODDashboard() {
-  const [staff, setStaff] = useState(null)
+  const [staff] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('staff'))
+    } catch {
+      return null
+    }
+  })
   const [submissions, setSubmissions] = useState([])
   const [counts, setCounts] = useState({ pending: 0, submitted: 0, approved: 0 })
   const [loadingResults, setLoadingResults] = useState(true)
   const navigate = useNavigate()
 
   useEffect(() => {
-    const savedStaff = localStorage.getItem('staff')
-    if (!savedStaff) {
+    if (!staff) {
       navigate('/staff/login')
       return
     }
 
-    const staffData = JSON.parse(savedStaff)
-
     // FORCE PASSWORD CHANGE ON FIRST LOGIN
-    if (staffData.first_login) {
+    if (staff.first_login) {
       navigate('/change-password')
       return
     }
-
-    setStaff(staffData)
 
     const loadSubmissions = async () => {
       try {
@@ -50,7 +51,7 @@ function HODDashboard() {
     }
 
     loadSubmissions()
-  }, [navigate])
+  }, [navigate, staff])
 
   if (!staff) {
     return (

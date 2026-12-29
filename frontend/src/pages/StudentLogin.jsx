@@ -48,7 +48,7 @@ function StudentLogin() {
         setError(data.message)
       }
 
-    } catch (err) {
+    } catch {
       setError('Cannot connect to server. Try again.')
     }
   }

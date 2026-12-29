@@ -5,7 +5,13 @@ import Navbar from '../components/Navbar'
 import { studentLinks } from '../links'
 
 function ExamCard() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
   const [registeredCourses, setRegisteredCourses] = useState([])
   const [paymentStatus, setPaymentStatus] = useState(null)
   const [SESSION, setSession] = useState(DEFAULT_ACADEMIC_SETTINGS.current_session)
@@ -15,58 +21,53 @@ function ExamCard() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-    if (!savedStudent) {
+    if (!student) {
       navigate('/login')
       return
     }
-    const studentData = JSON.parse(savedStudent)
-    setStudent(studentData)
 
     const init = async () => {
       const settings = await fetchAcademicSettings()
       setSession(settings.current_session)
       setSemester(settings.current_semester)
-      fetchData(studentData, settings.current_session, settings.current_semester)
-    }
-    init()
-  }, [])
 
-  const fetchData = async (studentData, session = SESSION, semester = SEMESTER) => {
-    try {
-      const [coursesRes, paymentRes, feesRes] = await Promise.all([
-        apiFetch(`/api/courses/registered?student_id=${studentData.id}&session=${encodeURIComponent(session)}&semester=${semester}`),
-        apiFetch(`/api/payments/status?student_id=${studentData.id}&session=${encodeURIComponent(session)}`),
-        apiFetch(`/api/payments/fees?level=${encodeURIComponent(studentData.level)}&department=${encodeURIComponent(studentData.department)}&session=${encodeURIComponent(session)}`)
-      ])
+      try {
+        const [coursesRes, paymentRes, feesRes] = await Promise.all([
+          apiFetch(`/api/courses/registered?student_id=${student.id}&session=${encodeURIComponent(settings.current_session)}&semester=${settings.current_semester}`),
+          apiFetch(`/api/payments/status?student_id=${student.id}&session=${encodeURIComponent(settings.current_session)}`),
+          apiFetch(`/api/payments/fees?level=${encodeURIComponent(student.level)}&department=${encodeURIComponent(student.department)}&session=${encodeURIComponent(settings.current_session)}`)
+        ])
 
-      if (!coursesRes.ok || !paymentRes.ok) {
-        throw new Error('Server error')
-      }
-
-      const coursesData = await coursesRes.json()
-      setRegisteredCourses(coursesData.registered || [])
-
-      const paymentData = await paymentRes.json()
-      const paidPayments = (paymentData.payments || []).filter(p => p.status === 'paid')
-      const combinedPaid = paidPayments.find(p => p.fee_type === 'Combined School Fees')
-
-      let clearedPayment = combinedPaid || null
-      if (!clearedPayment && feesRes.ok) {
-        const feesData = await feesRes.json()
-        const compulsoryFees = (feesData.fees || []).filter(f => f.is_compulsory)
-        const paidTypes = new Set(paidPayments.map(p => p.fee_type))
-        if (compulsoryFees.length > 0 && compulsoryFees.every(f => paidTypes.has(f.fee_type))) {
-          clearedPayment = paidPayments[0]
+        if (!coursesRes.ok || !paymentRes.ok) {
+          throw new Error('Server error')
         }
-      }
 
-      setPaymentStatus(clearedPayment)
-    } catch (err) {
-      setError('Failed to load exam card data')
+        const coursesData = await coursesRes.json()
+        setRegisteredCourses(coursesData.registered || [])
+
+        const paymentData = await paymentRes.json()
+        const paidPayments = (paymentData.payments || []).filter(p => p.status === 'paid')
+        const combinedPaid = paidPayments.find(p => p.fee_type === 'Combined School Fees')
+
+        let clearedPayment = combinedPaid || null
+        if (!clearedPayment && feesRes.ok) {
+          const feesData = await feesRes.json()
+          const compulsoryFees = (feesData.fees || []).filter(f => f.is_compulsory)
+          const paidTypes = new Set(paidPayments.map(p => p.fee_type))
+          if (compulsoryFees.length > 0 && compulsoryFees.every(f => paidTypes.has(f.fee_type))) {
+            clearedPayment = paidPayments[0]
+          }
+        }
+
+        setPaymentStatus(clearedPayment)
+      } catch {
+        setError('Failed to load exam card data')
+      }
+      setLoading(false)
     }
-    setLoading(false)
-  }
+
+    init()
+  }, [navigate, student])
 
   const generateExamNumber = (matric) => {
     const cleaned = matric.replace(/\//g, '')

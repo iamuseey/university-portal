@@ -55,7 +55,7 @@ function AddStudent() {
         if (!res.ok) throw new Error('Failed to load departments')
         const data = await res.json()
         setDepartments(data)
-      } catch (err) {
+      } catch {
         setError('Failed to load departments')
       }
     }
@@ -76,7 +76,7 @@ function AddStudent() {
         if (!res.ok) throw new Error('Failed to load programs')
         const data = await res.json()
         setPrograms(data)
-      } catch (err) {
+      } catch {
         setError('Failed to load programs')
       }
     }
@@ -94,7 +94,7 @@ function AddStudent() {
         setFaculties(facultiesData)
         setDefaultAdmissionSession(settings.admission_session)
         setFormData(prev => ({ ...prev, admission_session: settings.admission_session }))
-      } catch (err) {
+      } catch {
         setError('Failed to load faculties')
       }
     }

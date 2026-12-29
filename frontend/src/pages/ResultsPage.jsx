@@ -5,7 +5,13 @@ import Navbar from '../components/Navbar'
 import { studentLinks } from '../links'
 
 function ResultsPage() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
   const [results, setResults] = useState([])
   const [sessions, setSessions] = useState([])
   const [cgpaData, setCgpaData] = useState(null)
@@ -17,41 +23,6 @@ function ResultsPage() {
   const [loadingResults, setLoadingResults] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
-
-  useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-    if (!savedStudent) {
-      navigate('/login')
-      return
-    }
-    const studentData = JSON.parse(savedStudent)
-    setStudent(studentData)
-    fetchSessions(studentData)
-    fetchCGPA(studentData)
-  }, [])
-
-  const fetchSessions = async (studentData) => {
-    setLoading(true)
-    setError('')
-    try {
-      const response = await apiFetch(
-        `/api/results/sessions?student_id=${studentData.id}`
-      )
-      if (!response.ok) throw new Error('Server error')
-      const data = await response.json()
-      setSessions(data.sessions || [])
-      if (data.sessions && data.sessions.length > 0) {
-        const first = data.sessions[0]
-        setSelectedSession(first.session)
-        setSelectedSemester(first.semester)
-        fetchResults(studentData, first.session, first.semester)
-      }
-    } catch (err) {
-      setError('Failed to load sessions')
-      setSessions([])
-    }
-    setLoading(false)
-  }
 
   const fetchResults = async (studentData, session, semester) => {
     setLoadingResults(true)
@@ -65,7 +36,7 @@ function ResultsPage() {
       setResults(data.results || [])
       setGpa(data.gpa || 0)
       setTotalUnits(data.total_units || 0)
-    } catch (err) {
+    } catch {
       setError('Failed to load results')
       setResults([])
       setGpa(0)
@@ -74,18 +45,61 @@ function ResultsPage() {
     setLoadingResults(false)
   }
 
-  const fetchCGPA = async (studentData) => {
-    try {
-      const response = await apiFetch(
-        `/api/results/cgpa?student_id=${studentData.id}`
-      )
-      if (!response.ok) throw new Error('Server error')
-      const data = await response.json()
-      setCgpaData(data || null)
-    } catch (err) {
-      setCgpaData(null)
+  useEffect(() => {
+    if (!student) {
+      navigate('/login')
+      return
     }
-  }
+
+    const init = async () => {
+      setLoading(true)
+      setError('')
+
+      const [sessionsRes, cgpaRes] = await Promise.allSettled([
+        apiFetch(`/api/results/sessions?student_id=${student.id}`),
+        apiFetch(`/api/results/cgpa?student_id=${student.id}`)
+      ])
+
+      try {
+        if (cgpaRes.status !== 'fulfilled' || !cgpaRes.value.ok) throw new Error('Server error')
+        const data = await cgpaRes.value.json()
+        setCgpaData(data || null)
+      } catch {
+        setCgpaData(null)
+      }
+
+      try {
+        if (sessionsRes.status !== 'fulfilled' || !sessionsRes.value.ok) throw new Error('Server error')
+        const data = await sessionsRes.value.json()
+        const sessionList = data.sessions || []
+        setSessions(sessionList)
+        if (sessionList.length > 0) {
+          const first = sessionList[0]
+          setSelectedSession(first.session)
+          setSelectedSemester(first.semester)
+          setLoadingResults(true)
+          const resResponse = await apiFetch(
+            `/api/results/student?student_id=${student.id}&session=${encodeURIComponent(first.session)}&semester=${encodeURIComponent(first.semester)}`
+          )
+          if (resResponse.ok) {
+            const resData = await resResponse.json()
+            setResults(resData.results || [])
+            setGpa(resData.gpa || 0)
+            setTotalUnits(resData.total_units || 0)
+          } else {
+            setError('Failed to load results')
+          }
+          setLoadingResults(false)
+        }
+      } catch {
+        setError('Failed to load sessions')
+        setSessions([])
+      }
+      setLoading(false)
+    }
+
+    init()
+  }, [navigate, student])
 
   const handleSessionChange = (session, semester) => {
     setSelectedSession(session)

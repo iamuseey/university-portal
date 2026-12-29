@@ -28,6 +28,10 @@ export function parseTokenPayload(token) {
   }
 }
 
+export function isTokenExpired(payload) {
+  return Boolean(payload?.exp && payload.exp * 1000 < Date.now())
+}
+
 export function getStoredRole() {
   const token = localStorage.getItem('token')
   const payload = token ? parseTokenPayload(token) : null
