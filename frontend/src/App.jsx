@@ -16,6 +16,9 @@ import StudentManagement from './pages/StudentManagement'
 import SIWESPage from './pages/SIWESPage'
 import StudentProfile from './pages/StudentProfile'
 import AddStudent from './pages/AddStudent'
+import AdminSettings from './pages/AdminSettings'
+import AdminCourses from './pages/AdminCourses'
+import AdminFees from './pages/AdminFees'
 import ChangePassword from './pages/ChangePassword'
 import ProtectedRoute from './ProtectedRoute'
 import { STAFF_ROLES, HOD_ROLES } from './api'
@@ -141,6 +144,21 @@ function App() {
         <Route path="/admin/add-student" element={
           <ProtectedRoute allowedRoles={['admin']}>
             <AddStudent />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/courses" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminCourses />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/fees" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminFees />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/settings" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminSettings />
           </ProtectedRoute>
         } />
 

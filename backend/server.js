@@ -11,6 +11,7 @@ const scoresRoutes = require('./routes/scoresRoutes')
 const siwesRoutes = require('./routes/siwesRoutes')
 const academicRoutes = require('./routes/academicRoutes')
 const dashboardRoutes = require('./routes/dashboardRoutes')
+const adminRoutes = require('./routes/adminRoutes')
 
 const app = express()
 
@@ -53,6 +54,7 @@ app.use('/api/scores', scoresRoutes)
 app.use('/api/siwes', siwesRoutes)
 app.use('/api/academic', academicRoutes)
 app.use('/api/dashboard', dashboardRoutes)
+app.use('/api/admin', adminRoutes)
 
 // Health check
 app.get('/', (req, res) => {
