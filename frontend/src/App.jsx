@@ -7,14 +7,19 @@ import StaffDashboard from './pages/StaffDashboard'
 import AdminDashboard from './pages/AdminDashboard'
 import HODDashboard from './pages/HODDashboard'
 import HODResultsApproval from './pages/HODResultsApproval'
+import HODStudents from './pages/HODStudents'
+import HODLecturers from './pages/HODLecturers'
 import CourseRegistration from './pages/CourseRegistration'
 import FeePayment from './pages/FeePayment'
 import ResultsPage from './pages/ResultsPage'
 import ExamCard from './pages/ExamCard'
 import ScoreEntry from './pages/ScoreEntry'
+import ClassList from './pages/ClassList'
+import StaffResultsStatus from './pages/StaffResultsStatus'
 import StudentManagement from './pages/StudentManagement'
 import SIWESPage from './pages/SIWESPage'
 import StudentProfile from './pages/StudentProfile'
+import AccountProfile from './pages/AccountProfile'
 import AddStudent from './pages/AddStudent'
 import AdminSettings from './pages/AdminSettings'
 import AdminCourses from './pages/AdminCourses'
@@ -118,6 +123,21 @@ function App() {
             <ScoreEntry />
           </ProtectedRoute>
         } />
+        <Route path="/staff/classlist" element={
+          <ProtectedRoute allowedRoles={STAFF_ROLES}>
+            <ClassList />
+          </ProtectedRoute>
+        } />
+        <Route path="/staff/results" element={
+          <ProtectedRoute allowedRoles={STAFF_ROLES}>
+            <StaffResultsStatus />
+          </ProtectedRoute>
+        } />
+        <Route path="/staff/profile" element={
+          <ProtectedRoute allowedRoles={STAFF_ROLES}>
+            <AccountProfile portalType="staff" />
+          </ProtectedRoute>
+        } />
 
         {/* HOD Routes */}
         <Route path="/hod/dashboard" element={
@@ -128,6 +148,21 @@ function App() {
         <Route path="/hod/results" element={
           <ProtectedRoute allowedRoles={HOD_ROLES}>
             <HODResultsApproval />
+          </ProtectedRoute>
+        } />
+        <Route path="/hod/students" element={
+          <ProtectedRoute allowedRoles={HOD_ROLES}>
+            <HODStudents />
+          </ProtectedRoute>
+        } />
+        <Route path="/hod/lecturers" element={
+          <ProtectedRoute allowedRoles={HOD_ROLES}>
+            <HODLecturers />
+          </ProtectedRoute>
+        } />
+        <Route path="/hod/profile" element={
+          <ProtectedRoute allowedRoles={HOD_ROLES}>
+            <AccountProfile portalType="hod" />
           </ProtectedRoute>
         } />
 
@@ -157,6 +192,11 @@ function App() {
             <AdminCourses />
           </ProtectedRoute>
         } />
+        <Route path="/admin/results" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <HODResultsApproval isAdminPortal />
+          </ProtectedRoute>
+        } />
         <Route path="/admin/fees" element={
           <ProtectedRoute allowedRoles={['admin']}>
             <AdminFees />
@@ -165,6 +205,11 @@ function App() {
         <Route path="/admin/settings" element={
           <ProtectedRoute allowedRoles={['admin']}>
             <AdminSettings />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/profile" element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AccountProfile portalType="admin" />
           </ProtectedRoute>
         } />
 

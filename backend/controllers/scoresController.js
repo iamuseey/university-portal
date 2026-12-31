@@ -429,10 +429,65 @@ const rejectScores = async (req, res) => {
   }
 }
 
+// Lecturer: list grouped result submissions entered by the current user
+const getMySubmissions = async (req, res) => {
+  try {
+    const { session, semester } = req.query
+    const params = [req.user.id]
+    let where = 'WHERE r.submitted_by = $1'
+
+    if (session) {
+      params.push(session)
+      where += ` AND r.session = $${params.length}`
+    }
+    if (semester) {
+      params.push(Number(semester))
+      where += ` AND r.semester = $${params.length}`
+    }
+
+    const result = await pool.query(
+      `SELECT
+        r.course_id,
+        c.code,
+        c.title,
+        c.credit_units,
+        c.level,
+        c.department,
+        r.session,
+        r.semester,
+        r.status,
+        COUNT(*)::INTEGER AS student_count,
+        ROUND(AVG(r.total_score), 1) AS average_score,
+        MAX(r.updated_at) AS last_updated
+       FROM results r
+       JOIN courses c ON r.course_id = c.id
+       ${where}
+       GROUP BY r.course_id, c.code, c.title, c.credit_units, c.level, c.department,
+                r.session, r.semester, r.status
+       ORDER BY
+         CASE r.status
+           WHEN 'pending' THEN 1
+           WHEN 'submitted' THEN 2
+           WHEN 'approved' THEN 3
+           ELSE 4
+         END,
+         r.session DESC,
+         c.code ASC`,
+      params
+    )
+
+    res.json({ submissions: result.rows })
+  } catch (error) {
+    console.error('Get my submissions error:', error)
+    res.status(500).json({ message: 'Server error' })
+  }
+}
+
 module.exports = {
   getStudentsForCourse,
   saveScores,
   submitScores,
+  getMySubmissions,
   getSubmissions,
   getSubmissionDetails,
   approveScores,

@@ -1,13 +1,16 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import { hodLinks } from '../links'
+import { hodLinks, adminLinks } from '../links'
 import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS } from '../api'
 
-function HODResultsApproval() {
+function HODResultsApproval({ isAdminPortal = false }) {
+  const storageKey = isAdminPortal ? 'admin' : 'staff'
+  const loginPath = isAdminPortal ? '/admin/login' : '/staff/login'
+
   const [staff] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('staff'))
+      return JSON.parse(localStorage.getItem(storageKey))
     } catch {
       return null
     }
@@ -52,7 +55,7 @@ function HODResultsApproval() {
 
   useEffect(() => {
     if (!staff) {
-      navigate('/staff/login')
+      navigate(loginPath)
       return
     }
     if (staff.first_login) {
@@ -67,7 +70,7 @@ function HODResultsApproval() {
       await loadSubmissions(settings.current_session, settings.current_semester, 'submitted')
     }
     init()
-  }, [navigate, staff])
+  }, [navigate, staff, loginPath])
 
   const handleStatusChange = (nextStatus) => {
     setStatusFilter(nextStatus)
@@ -187,14 +190,20 @@ function HODResultsApproval() {
 
   return (
     <div className="min-h-screen bg-gray-100">
-      <Navbar role="hod" user={staff.full_name} links={hodLinks} />
+      <Navbar
+        role={isAdminPortal ? 'admin' : 'hod'}
+        user={staff.full_name}
+        links={isAdminPortal ? adminLinks : hodLinks}
+      />
 
       <div className="p-6 max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
           <div>
-            <h2 className="text-2xl font-bold text-gray-800">Approve Results</h2>
+            <h2 className="text-2xl font-bold text-gray-800">
+              {isAdminPortal ? 'Results Control' : 'Approve Results'}
+            </h2>
             <p className="text-sm text-gray-500">
-              {staff.department} • {session} Semester {semester}
+              {isAdminPortal ? 'All Departments' : staff.department} • {session} Semester {semester}
             </p>
           </div>
           <div className="flex gap-2">
