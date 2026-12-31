@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check JS syntax
+        run: find . -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
+
+      - name: Verify routes, RBAC, and payment guard
+        env:
+          JWT_SECRET: ci-test-secret
+          NODE_ENV: production
+        run: |
+          node -e "
+            const assert = require('assert');
+            const jwt = require('jsonwebtoken');
+
+            // Verify all routers load cleanly
+            const routers = {
+              auth: require('./routes/authRoutes'),
+              academic: require('./routes/academicRoutes'),
+              courses: require('./routes/courseRoutes'),
+              payments: require('./routes/paymentRoutes'),
+              results: require('./routes/resultsRoutes'),
+              scores: require('./routes/scoresRoutes'),
+              siwes: require('./routes/siwesRoutes'),
+              dashboard: require('./routes/dashboardRoutes'),
+              admin: require('./routes/adminRoutes'),
+              hod: require('./routes/hodRoutes')
+            };
+
+            const getPaths = (r) => r.stack.filter(l => l.route).map(l => Object.keys(l.route.methods)[0].toUpperCase() + ' ' + l.route.path);
+            assert.ok(getPaths(routers.dashboard).includes('GET /student'));
+            assert.ok(getPaths(routers.dashboard).includes('GET /staff'));
+            assert.ok(getPaths(routers.dashboard).includes('GET /admin'));
+            assert.ok(getPaths(routers.scores).includes('GET /my-submissions'));
+            assert.ok(getPaths(routers.scores).includes('GET /submissions'));
+            assert.ok(getPaths(routers.scores).includes('POST /approve'));
+            assert.ok(getPaths(routers.scores).includes('POST /reject'));
+            assert.ok(getPaths(routers.admin).includes('GET /courses'));
+            assert.ok(getPaths(routers.admin).includes('GET /fees'));
+            assert.ok(getPaths(routers.admin).includes('GET /staff'));
+            assert.ok(getPaths(routers.hod).includes('GET /students'));
+            assert.ok(getPaths(routers.hod).includes('GET /lecturers'));
+
+            // Verify RBAC middleware
+            const { auth, requireRole, resolveStudentId } = require('./middleware/authMiddleware');
+            const mockRes = () => ({ statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } });
+
+            { const r = mockRes(); let next = false; auth({ headers: {} }, r, () => next = true); assert.strictEqual(r.statusCode, 401); assert.strictEqual(next, false); }
+            { const token = jwt.sign({ id: 10, student_id: 42, role: 'student' }, process.env.JWT_SECRET); const req = { headers: { authorization: 'Bearer ' + token } }; const r = mockRes(); let next = false; auth(req, r, () => next = true); assert.strictEqual(next, true); assert.strictEqual(req.user.student_id, 42); }
+            { const r = mockRes(); let next = false; requireRole('admin')({ user: { role: 'student' } }, r, () => next = true); assert.strictEqual(r.statusCode, 403); assert.strictEqual(next, false); }
+
+            // Verify student ownership and production payment guard
+            const { confirmPayment } = require('./controllers/paymentController');
+            (async () => {
+              const ownErr = await resolveStudentId({ user: { id: 10, student_id: 42, role: 'student' } }, '99');
+              assert.strictEqual(ownErr.status, 403);
+
+              const payRes = mockRes();
+              await confirmPayment({ user: { role: 'student', id: 10 }, body: { payment_id: 1, remita_rrr: 'RRR1' } }, payRes);
+              assert.strictEqual(payRes.statusCode, 403);
+
+              console.log('All backend CI assertions passed!');
+              process.exit(0);
+            })();
+          "
+
+      - name: Verify zero dead navigation links
+        working-directory: .
+        run: |
+          node -e "
+            const assert = require('assert');
+            const fs = require('fs');
+            const linksSrc = fs.readFileSync('frontend/src/links.js', 'utf8');
+            const appSrc = fs.readFileSync('frontend/src/App.jsx', 'utf8');
+            const linkPaths = [...linksSrc.matchAll(/path:\s*'([^']+)'/g)].map(m => m[1]);
+            const routePaths = new Set([...appSrc.matchAll(/path=\"([^\"]+)\"/g)].map(m => m[1]));
+            const missing = linkPaths.filter(p => !routePaths.has(p));
+            assert.strictEqual(missing.length, 0, 'Broken links found: ' + missing.join(', '));
+            console.log('All ' + linkPaths.length + '/' + linkPaths.length + ' navigation links verified!');
+          "
+
+  frontend:
+    name: Frontend Lint & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Build production bundle
+        run: npm run build
