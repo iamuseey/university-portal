@@ -21,7 +21,7 @@ function Navbar({ role, user, links }) {
 
   const handleLogout = () => {
     localStorage.clear()
-    navigate(getLoginPath(role))
+    navigate(getLoginPath(role), { replace: true })
   }
   const handleNavigate = (path) => { navigate(path); setMenuOpen(false) }
   const goDashboard = () => { navigate(dashboardPath); setMenuOpen(false) }

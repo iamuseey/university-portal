@@ -78,9 +78,16 @@ export async function apiFetch(path, options = {}) {
 
   if (response.status === 401 && !path.includes('/login')) {
     const role = getStoredRole()
+    const currentPath = window.location.pathname
     localStorage.clear()
-    const loginPath = getLoginPath(role)
-    if (window.location.pathname !== loginPath) {
+    const loginPath = role
+      ? getLoginPath(role)
+      : currentPath.startsWith('/admin')
+        ? '/admin/login'
+        : currentPath.startsWith('/staff') || currentPath.startsWith('/hod')
+          ? '/staff/login'
+          : '/login'
+    if (currentPath !== loginPath) {
       window.location.replace(loginPath)
     }
   }
