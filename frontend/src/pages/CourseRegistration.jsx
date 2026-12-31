@@ -1,14 +1,22 @@
-import API_URL from '../api'
+import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { studentLinks } from '../links'
 
 function CourseRegistration() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
   const [availableCourses, setAvailableCourses] = useState([])
   const [registeredCourses, setRegisteredCourses] = useState([])
   const [totalUnits, setTotalUnits] = useState(0)
+  const [SESSION, setSession] = useState(DEFAULT_ACADEMIC_SETTINGS.current_session)
+  const [SEMESTER, setSemester] = useState(DEFAULT_ACADEMIC_SETTINGS.current_semester)
   const [loading, setLoading] = useState(true)
   const [loadingCourses, setLoadingCourses] = useState(true)
   const [loadingRegistered, setLoadingRegistered] = useState(true)
@@ -16,51 +24,19 @@ function CourseRegistration() {
   const [error, setError] = useState('')
 
   const navigate = useNavigate()
-  const SESSION = '2025/2026'
-  const SEMESTER = 1
 
-  useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-    if (!savedStudent) {
-      navigate('/login')
-      return
-    }
-    const studentData = JSON.parse(savedStudent)
-    setStudent(studentData)
-    fetchCourses(studentData)
-    fetchRegistered(studentData)
-  }, [])
-
-  const fetchCourses = async (studentData) => {
-    setLoadingCourses(true)
-    setError('')
-    try {
-      const response = await fetch(
-        `${API_URL}/api/courses/available?level=${studentData.level}&department=${studentData.department}`
-      )
-      if (!response.ok) throw new Error('Server error')
-      const data = await response.json()
-      setAvailableCourses(data.courses || [])
-    } catch (err) {
-      setError('Failed to load courses')
-      setAvailableCourses([])
-    }
-    setLoadingCourses(false)
-    setLoading(false)
-  }
-
-  const fetchRegistered = async (studentData) => {
+  const fetchRegistered = async (studentData, session = SESSION, semester = SEMESTER) => {
     setLoadingRegistered(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/courses/registered?student_id=${studentData.id}&session=${SESSION}&semester=${SEMESTER}`
+      const response = await apiFetch(
+        `/api/courses/registered?student_id=${studentData.id}&session=${encodeURIComponent(session)}&semester=${semester}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
       setRegisteredCourses(data.registered || [])
       setTotalUnits(data.total_units || 0)
-    } catch (err) {
+    } catch {
       setError('Failed to load registered courses')
       setRegisteredCourses([])
       setTotalUnits(0)
@@ -68,6 +44,53 @@ function CourseRegistration() {
     setLoadingRegistered(false)
     setLoading(false)
   }
+
+  useEffect(() => {
+    if (!student) {
+      navigate('/login')
+      return
+    }
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      setSemester(settings.current_semester)
+
+      setLoadingCourses(true)
+      setLoadingRegistered(true)
+      setError('')
+
+      const [availRes, regRes] = await Promise.allSettled([
+        apiFetch(`/api/courses/available?level=${encodeURIComponent(student.level)}&department=${encodeURIComponent(student.department)}`),
+        apiFetch(`/api/courses/registered?student_id=${student.id}&session=${encodeURIComponent(settings.current_session)}&semester=${settings.current_semester}`)
+      ])
+
+      try {
+        if (availRes.status !== 'fulfilled' || !availRes.value.ok) throw new Error('Server error')
+        const data = await availRes.value.json()
+        setAvailableCourses(data.courses || [])
+      } catch {
+        setError('Failed to load courses')
+        setAvailableCourses([])
+      }
+      setLoadingCourses(false)
+
+      try {
+        if (regRes.status !== 'fulfilled' || !regRes.value.ok) throw new Error('Server error')
+        const data = await regRes.value.json()
+        setRegisteredCourses(data.registered || [])
+        setTotalUnits(data.total_units || 0)
+      } catch {
+        setError('Failed to load registered courses')
+        setRegisteredCourses([])
+        setTotalUnits(0)
+      }
+      setLoadingRegistered(false)
+      setLoading(false)
+    }
+
+    init()
+  }, [navigate, student])
 
   const isRegistered = (courseId) => {
     return registeredCourses.some(r => r.course_id === courseId)
@@ -78,11 +101,9 @@ function CourseRegistration() {
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/api/courses/add`, {
+      const response = await apiFetch('/api/courses/add', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           course_id: course.id,
           session: SESSION,
           semester: SEMESTER,
@@ -96,7 +117,7 @@ function CourseRegistration() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to add course')
     }
     setLoading(false)
@@ -107,11 +128,9 @@ function CourseRegistration() {
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/api/courses/remove`, {
+      const response = await apiFetch('/api/courses/remove', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           course_id: course.course_id,
           session: SESSION
         })
@@ -123,7 +142,7 @@ function CourseRegistration() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to remove course')
     }
     setLoading(false)
@@ -133,11 +152,9 @@ function CourseRegistration() {
     setMessage('')
     setError('')
     try {
-      const response = await fetch(`${API_URL}/api/courses/submit`, {
+      const response = await apiFetch('/api/courses/submit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           session: SESSION,
           semester: SEMESTER,
           level: student.level
@@ -149,7 +166,7 @@ function CourseRegistration() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to submit registration')
     }
   }

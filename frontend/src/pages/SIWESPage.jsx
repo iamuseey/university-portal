@@ -1,10 +1,17 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import API_URL from '../api'
+import { apiFetch } from '../api'
+import { studentLinks } from '../links'
 
 function SIWESPage() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
   const [siwes, setSiwes] = useState(null)
   const [logs, setLogs] = useState([])
   const [activeTab, setActiveTab] = useState('details')
@@ -33,36 +40,12 @@ function SIWESPage() {
 
   const navigate = useNavigate()
 
-  const studentLinks = [
-    { label: 'Dashboard', icon: '🏠', path: '/student/dashboard' },
-    { label: 'Course Registration', icon: '📝', path: '/student/courses' },
-    { label: 'Fee Payment', icon: '💳', path: '/student/fees' },
-    { label: 'My Results', icon: '📊', path: '/student/results' },
-    { label: 'Exam Card', icon: '🪪', path: '/student/examcard' },
-    { label: 'SIWES/IT', icon: '🏢', path: '/student/siwes' },
-    { label: 'Medical', icon: '🏥', path: '/student/medical' },
-    { label: 'Library', icon: '📚', path: '/student/library' },
-    { label: 'Hostel', icon: '🏠', path: '/student/hostel' },
-    { label: 'Documents', icon: '📄', path: '/student/documents' },
-    { label: 'My Profile', icon: '👤', path: '/student/profile' },
-  ]
-
-  useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-    if (!savedStudent) {
-      navigate('/login')
-      return
-    }
-    const studentData = JSON.parse(savedStudent)
-    setStudent(studentData)
-    fetchSiwes(studentData)
-  }, [])
-
   const fetchSiwes = async (studentData) => {
     try {
-      const response = await fetch(
-        `${API_URL}/api/siwes/details?student_id=${studentData.id}`
+      const response = await apiFetch(
+        `/api/siwes/details?student_id=${studentData.id}`
       )
+      if (!response.ok) throw new Error('Server error')
       const data = await response.json()
       setSiwes(data.siwes)
       setLogs(data.logs || [])
@@ -78,11 +61,45 @@ function SIWESPage() {
           end_date: data.siwes.end_date?.split('T')[0] || ''
         })
       }
-    } catch (err) {
+    } catch {
       setError('Failed to load SIWES data')
     }
     setLoading(false)
   }
+
+  useEffect(() => {
+    if (!student) {
+      navigate('/login')
+      return
+    }
+    const init = async () => {
+      try {
+        const response = await apiFetch(
+          `/api/siwes/details?student_id=${student.id}`
+        )
+        if (!response.ok) throw new Error('Server error')
+        const data = await response.json()
+        setSiwes(data.siwes)
+        setLogs(data.logs || [])
+
+        if (data.siwes) {
+          setEditForm({
+            company_name: data.siwes.company_name || '',
+            company_address: data.siwes.company_address || '',
+            supervisor_name: data.siwes.supervisor_name || '',
+            supervisor_phone: data.siwes.supervisor_phone || '',
+            supervisor_email: data.siwes.supervisor_email || '',
+            start_date: data.siwes.start_date?.split('T')[0] || '',
+            end_date: data.siwes.end_date?.split('T')[0] || ''
+          })
+        }
+      } catch {
+        setError('Failed to load SIWES data')
+      }
+      setLoading(false)
+    }
+    init()
+  }, [navigate, student])
 
   const handleSubmitLog = async () => {
     setMessage('')
@@ -94,9 +111,8 @@ function SIWESPage() {
     }
 
     try {
-      const response = await fetch(`${API_URL}/api/siwes/log`, {
+      const response = await apiFetch('/api/siwes/log', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           siwes_id: siwes.id,
           week_number: parseInt(weekNo),
@@ -119,7 +135,7 @@ function SIWESPage() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to submit log')
     }
   }
@@ -129,11 +145,9 @@ function SIWESPage() {
     setError('')
 
     try {
-      const response = await fetch(`${API_URL}/api/siwes/update`, {
+      const response = await apiFetch('/api/siwes/update', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           ...editForm
         })
       })
@@ -147,7 +161,7 @@ function SIWESPage() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to update details')
     }
   }

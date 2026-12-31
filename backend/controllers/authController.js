@@ -3,20 +3,41 @@ const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 
 const addStudent = async (req, res) => {
+  const {
+    full_name,
+    email,
+    phone,
+    faculty_id,
+    department_id,
+    program_id,
+    level,
+    admission_session,
+  } = req.body
+
+  if (
+    !full_name ||
+    !email ||
+    !faculty_id ||
+    !department_id ||
+    !program_id ||
+    !level ||
+    !admission_session
+  ) {
+    return res.status(400).json({ message: 'All required fields must be provided' })
+  }
+
+  const sessionYear = String(admission_session).split('/')[0]
+  if (!sessionYear) {
+    return res.status(400).json({ message: 'Invalid admission session format' })
+  }
+
+  const client = await pool.connect()
+
   try {
-    const {
-      full_name,
-      email,
-      phone,
-      faculty_id,
-      department_id,
-      program_id,
-      level,
-      admission_session,
-    } = req.body
+    await client.query('BEGIN')
 
     // 1. GET DEPARTMENT CODE
-    const deptResult = await pool.query(
+    const deptResult = await client.query(
       `SELECT department_code
        FROM departments
        WHERE id = $1`,
@@ -24,47 +45,44 @@ const addStudent = async (req, res) => {
     )
 
     if (deptResult.rows.length === 0) {
+      await client.query('ROLLBACK')
       return res.status(404).json({
         message: "Department not found"
       })
     }
 
     const code = deptResult.rows[0].department_code
-    const sessionYear = admission_session.split('/')[0]
+    const lockKey = `${code}/${sessionYear}`
 
-    // 2. GET LAST MATRIC NUMBER
-    const lastStudent = await pool.query(
-      `SELECT matric_no
+    // Prevent concurrent matric number collisions for the same dept/session
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockKey])
+
+    // 2. GET HIGHEST NUMERIC MATRIC SERIAL (safe past 999)
+    const lastStudent = await client.query(
+      `SELECT COALESCE(MAX(CAST(SPLIT_PART(matric_no, '/', 3) AS INTEGER)), 0) AS max_serial
        FROM students
        WHERE matric_no LIKE $1
-       ORDER BY matric_no DESC
-       LIMIT 1`,
+       AND SPLIT_PART(matric_no, '/', 3) ~ '^[0-9]+$'`,
       [`${code}/${sessionYear}/%`]
     )
 
-    let nextNumber = 1
-
-    if (lastStudent.rows.length > 0) {
-      const last = lastStudent.rows[0].matric_no
-      nextNumber = parseInt(last.split('/')[2]) + 1
-    }
-
-    const matric_no = `${code}/${sessionYear}/${String(nextNumber).padStart(3,'0')}`
+    const nextNumber = Number(lastStudent.rows[0].max_serial) + 1
+    const matric_no = `${code}/${sessionYear}/${String(nextNumber).padStart(3, '0')}`
 
     // 3. HASH PASSWORD WITH MATRIC NO
     const passwordHash = await bcrypt.hash(matric_no, 10)
 
-    const user = await pool.query(
+    const user = await client.query(
       `INSERT INTO users (full_name,email,phone,password_hash,role,first_login)
       VALUES($1,$2,$3,$4,'student', true)
       RETURNING id`,
-      [full_name, email, phone, passwordHash]
+      [full_name.trim(), email.trim(), phone || null, passwordHash]
     )
 
     const userId = user.rows[0].id
 
     // 4. INSERT STUDENT WITH IDS
-    await pool.query(
+    await client.query(
       `INSERT INTO students
       (
         user_id,
@@ -88,14 +106,22 @@ const addStudent = async (req, res) => {
       ]
     )
 
-    res.json({
+    await client.query('COMMIT')
+
+    res.status(201).json({
       message: "Student admitted successfully",
       matric_no: matric_no
     })
 
   } catch (err) {
-    console.log(err)
+    await client.query('ROLLBACK')
+    console.error('Add student error:', err)
+    if (err.code === '23505') {
+      return res.status(409).json({ message: 'A user with this email or matric number already exists' })
+    }
     res.status(500).json({ message: "Server Error" })
+  } finally {
+    client.release()
   }
 }
 
@@ -154,7 +180,7 @@ const studentLogin = async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: student.user_id, role: student.role, matric_no: student.matric_no },
+      { id: student.user_id, student_id: student.id, role: student.role, matric_no: student.matric_no },
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     )
@@ -223,6 +249,8 @@ const staffLogin = async (req, res) => {
       message: 'Login successful',
       token,
       staff: {
+        id: staff.id,
+        user_id: staff.user_id,
         full_name: staff.full_name,
         staff_id: staff.staff_id,
         department: staff.department,
@@ -270,6 +298,8 @@ const adminLogin = async (req, res) => {
       message: 'Login successful',
       token,
       admin: {
+        id: admin.id,
+        user_id: admin.user_id,
         full_name: admin.full_name,
         admin_id: admin.admin_id,
         office: admin.office,
@@ -328,7 +358,15 @@ const getAllStudents = async (req, res) => {
 
     const params = []
     if (search) { params.push(`%${search}%`); query += ` AND (u.full_name ILIKE $${params.length} OR s.matric_no ILIKE $${params.length})` }
-    if (department) { params.push(department); query += ` AND s.department_id = $${params.length}` }
+    if (department) {
+      if (/^\d+$/.test(String(department))) {
+        params.push(Number(department))
+        query += ` AND s.department_id = $${params.length}`
+      } else {
+        params.push(department)
+        query += ` AND d.department_name ILIKE $${params.length}`
+      }
+    }
     if (level) { params.push(level); query += ` AND s.level = $${params.length}` }
     query += ` ORDER BY s.matric_no ASC`
 
@@ -341,85 +379,49 @@ const getAllStudents = async (req, res) => {
   }
 }
 
-// STEP 1: NEW FUNCTIONS ADDED HERE
-const getFaculties = async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT
-        id,
-        faculty_name
-      FROM faculties
-      ORDER BY faculty_name
-    `)
-
-    res.json(result.rows)
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({
-      message: 'Server error'
-    })
-  }
-}
-
-const getDepartments = async (req, res) => {
-  try {
-    const { faculty_id } = req.params
-
-    const result = await pool.query(`
-      SELECT
-        id,
-        department_name
-      FROM departments
-      WHERE faculty_id = $1
-      ORDER BY department_name
-    `, [faculty_id])
-
-    res.json(result.rows)
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({
-      message: 'Server error'
-    })
-  }
-}
-
-const getPrograms = async (req, res) => {
-  try {
-    const { department_id } = req.params
-
-    const result = await pool.query(`
-      SELECT
-        id,
-        program_name
-      FROM programs
-      WHERE department_id = $1
-      ORDER BY program_name
-    `, [department_id])
-
-    res.json(result.rows)
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({
-      message: 'Server error'
-    })
-  }
-}
-
 const toggleStudentStatus = async (req, res) => {
   try {
     const { user_id, is_active } = req.body
-    await pool.query(`UPDATE users SET is_active = $1 WHERE id = $2`, [is_active, user_id])
-    res.json({ message: `Student account ${is_active? 'activated' : 'deactivated'} successfully` })
+
+    if (!user_id || typeof is_active !== 'boolean') {
+      return res.status(400).json({ message: 'user_id and boolean is_active are required' })
+    }
+
+    if (Number(user_id) === Number(req.user.id)) {
+      return res.status(400).json({ message: 'Cannot change status of your own account' })
+    }
+
+    const result = await pool.query(
+      `UPDATE users SET is_active = $1 WHERE id = $2 AND role = 'student' RETURNING id`,
+      [is_active, user_id]
+    )
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ message: 'Student account not found' })
+    }
+
+    res.json({ message: `Student account ${is_active ? 'activated' : 'deactivated'} successfully` })
   } catch (error) {
     console.error('Toggle status error:', error)
     res.status(500).json({ message: 'Server error' })
   }
 }
 
-// THIS ONE IS ALREADY PERFECT
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: 'Current password and new password are required' })
+    }
+
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({ message: 'New password must be at least 6 characters' })
+    }
+
+    if (newPassword === currentPassword) {
+      return res.status(400).json({ message: 'New password must be different from current password' })
+    }
 
     const userResult = await pool.query(
       `SELECT * FROM users WHERE id = $1`,
@@ -456,16 +458,10 @@ const changePassword = async (req, res) => {
   }
 }
 
-// STEP 2: UPDATED EXPORTS
 module.exports = {
   studentLogin,
   staffLogin,
   adminLogin,
-
-  getFaculties,
-  getDepartments,
-  getPrograms,
-  
   getAllStudents,
   toggleStudentStatus,
   addStudent,

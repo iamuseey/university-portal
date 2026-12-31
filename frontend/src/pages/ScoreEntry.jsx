@@ -1,50 +1,82 @@
-import API_URL from '../api'
+import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS, HOD_ROLES } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import { staffLinks } from '../links'
+import { staffLinks, hodLinks } from '../links'
 
 function ScoreEntry() {
-  const [staff, setStaff] = useState(null)
+  const [staff] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('staff'))
+    } catch {
+      return null
+    }
+  })
   const [courses, setCourses] = useState([])
+  const [selectedLevel, setSelectedLevel] = useState('300')
   const [selectedCourse, setSelectedCourse] = useState(null)
   const [students, setStudents] = useState([])
   const [scores, setScores] = useState({})
+  const [SESSION, setSession] = useState(DEFAULT_ACADEMIC_SETTINGS.current_session)
+  const [SEMESTER, setSemester] = useState(DEFAULT_ACADEMIC_SETTINGS.current_semester)
   const [loading, setLoading] = useState(true)
   const [loadingStudents, setLoadingStudents] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const navigate = useNavigate()
 
-  const SESSION = '2025/2026'
-  const SEMESTER = 1
-
-  useEffect(() => {
-    const savedStaff = localStorage.getItem('staff')
-    if (!savedStaff) {
-      navigate('/staff/login')
-      return
-    }
-    const staffData = JSON.parse(savedStaff)
-    setStaff(staffData)
-    fetchCourses(staffData)
-  }, [])
-
-  const fetchCourses = async (staffData) => {
+  const fetchCourses = async (staffData, level = selectedLevel) => {
     setLoading(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/courses/available?level=300&department=${staffData.department}`
+      const response = await apiFetch(
+        `/api/courses/available?level=${encodeURIComponent(level)}&department=${encodeURIComponent(staffData.department)}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
       setCourses(data.courses || [])
-    } catch (err) {
+    } catch {
       setError('Failed to load courses')
       setCourses([])
     }
     setLoading(false)
+  }
+
+  useEffect(() => {
+    if (!staff) {
+      navigate('/staff/login')
+      return
+    }
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      setSemester(settings.current_semester)
+
+      setLoading(true)
+      setError('')
+      try {
+        const response = await apiFetch(
+          `/api/courses/available?level=300&department=${encodeURIComponent(staff.department)}`
+        )
+        if (!response.ok) throw new Error('Server error')
+        const data = await response.json()
+        setCourses(data.courses || [])
+      } catch {
+        setError('Failed to load courses')
+        setCourses([])
+      }
+      setLoading(false)
+    }
+
+    init()
+  }, [navigate, staff])
+
+  const handleLevelChange = (level) => {
+    setSelectedLevel(level)
+    if (staff) {
+      fetchCourses(staff, level)
+    }
   }
 
   const fetchStudents = async (course) => {
@@ -52,8 +84,8 @@ function ScoreEntry() {
     setMessage('')
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/scores/students?course_id=${course.id}&session=${SESSION}&semester=${SEMESTER}`
+      const response = await apiFetch(
+        `/api/scores/students?course_id=${course.id}&session=${encodeURIComponent(SESSION)}&semester=${SEMESTER}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
@@ -61,12 +93,12 @@ function ScoreEntry() {
       const initialScores = {}
       data.students?.forEach(s => {
         initialScores[s.student_id] = {
-          ca_score: s.ca_score || '',
-          exam_score: s.exam_score || ''
+          ca_score: s.ca_score ?? '',
+          exam_score: s.exam_score ?? ''
         }
       })
       setScores(initialScores)
-    } catch (err) {
+    } catch {
       setError('Failed to load students')
       setStudents([])
     }
@@ -104,26 +136,19 @@ function ScoreEntry() {
       const scoreData = Object.entries(scores).map(([studentId, score]) => {
         const ca = parseFloat(score.ca_score) || 0
         const exam = parseFloat(score.exam_score) || 0
-        const total = ca + exam
-        const { grade, point } = calculateGrade(total)
         return {
           student_id: parseInt(studentId),
           course_id: selectedCourse.id,
           session: SESSION,
           semester: SEMESTER,
           ca_score: ca,
-          exam_score: exam,
-          total_score: total,
-          grade,
-          grade_point: point
+          exam_score: exam
         }
       })
-      const response = await fetch(`${API_URL}/api/scores/save`, {
+      const response = await apiFetch('/api/scores/save', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scores: scoreData,
-          submitted_by: staff.user_id
+          scores: scoreData
         })
       })
       const data = await response.json()
@@ -133,7 +158,7 @@ function ScoreEntry() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to save scores')
     }
     setLoading(false)
@@ -144,29 +169,30 @@ function ScoreEntry() {
     setMessage('')
     setError('')
     try {
-      const response = await fetch(`${API_URL}/api/scores/submit`, {
+      const response = await apiFetch('/api/scores/submit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           course_id: selectedCourse.id,
           session: SESSION,
-          semester: SEMESTER,
-          submitted_by: staff.user_id
+          semester: SEMESTER
         })
       })
       const data = await response.json()
       if (response.ok) {
         setMessage('🎉 Results submitted to HOD for approval!')
+        fetchStudents(selectedCourse)
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to submit results')
     }
     setLoading(false)
   }
 
   if (!staff) return null
+
+  const isHod = HOD_ROLES.includes(staff.role)
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center">
@@ -177,18 +203,40 @@ function ScoreEntry() {
   return (
     <div className="min-h-screen bg-gray-100">
 
-      <Navbar role="staff" user={staff.full_name} links={staffLinks} />
+      <Navbar
+        role={isHod ? 'hod' : 'staff'}
+        user={staff.full_name}
+        links={isHod ? hodLinks : staffLinks}
+      />
 
       <div className="p-6 max-w-6xl mx-auto">
 
         {/* Course Selection */}
         {!selectedCourse && (
           <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="font-bold text-gray-800 mb-4">
-              📚 Select Course to Enter Scores
-            </h3>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <h3 className="font-bold text-gray-800">
+                📚 Select Course to Enter Scores
+              </h3>
+              <select
+                value={selectedLevel}
+                onChange={(e) => handleLevelChange(e.target.value)}
+                className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+              >
+                <option value="100">100 Level</option>
+                <option value="200">200 Level</option>
+                <option value="300">300 Level</option>
+                <option value="400">400 Level</option>
+                <option value="500">500 Level</option>
+              </select>
+            </div>
+            {error && (
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 mb-4 text-sm">
+                {error}
+              </div>
+            )}
             {courses.length === 0 ? (
-              <p className="text-center text-gray-500 py-8">No courses assigned to you</p>
+              <p className="text-center text-gray-500 py-8">No courses found for {selectedLevel}L</p>
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {courses.map((course, i) => (

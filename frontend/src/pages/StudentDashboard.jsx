@@ -2,109 +2,177 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { studentLinks } from '../links'
-import * as Icons from 'react-icons/io5' // ADD THIS
+import { apiFetch } from '../api'
+import * as Icons from 'react-icons/io5'
 
 function StudentDashboard() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
+  const [dashboard, setDashboard] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const navigate = useNavigate()
 
   useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-    if (!savedStudent) {
+    if (!student) {
       navigate('/login')
       return
     }
-    setStudent(JSON.parse(savedStudent))
-  }, [])
 
-  if (!student) {
-    return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center">
-        <p className="text-gray-500 text-lg">Loading...</p>
-      </div>
-    )
+    const loadDashboard = async () => {
+      try {
+        const response = await apiFetch('/api/dashboard/student')
+        const data = await response.json()
+        if (!response.ok) {
+          throw new Error(data.message || 'Failed to load dashboard')
+        }
+        setDashboard(data)
+      } catch (err) {
+        setError(err.message || 'Failed to load dashboard data')
+      }
+      setLoading(false)
+    }
+
+    loadDashboard()
+  }, [navigate, student])
+
+  if (!student) return null
+
+  const stats = dashboard?.stats || {
+    registered_courses_count: 0,
+    total_units: 0,
+    fees_paid: false,
+    pending_results_count: 0,
+    approved_results_count: 0
   }
+  const courses = dashboard?.registered_courses || []
+  const cgpa = dashboard ? dashboard.cgpa : Number(student.cgpa || 0)
+  const classification = dashboard?.classification || (
+    cgpa >= 4.5 ? 'First Class Honours' :
+    cgpa >= 3.5 ? 'Second Class Upper' :
+    cgpa >= 2.4 ? 'Second Class Lower' :
+    cgpa >= 1.5 ? 'Third Class' : 'Pass'
+  )
 
   return (
     <div className="min-h-screen bg-gray-100">
-
       <Navbar role="student" user={student.full_name} links={studentLinks} />
 
       <div className="p-6 max-w-6xl mx-auto">
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 mb-4 text-sm">
+            {error}
+          </div>
+        )}
 
         {/* Student Info Card */}
-        <div className="bg-white rounded-xl shadow p-6 mb-6 flex items-center gap-6">
+        <div className="bg-white rounded-xl shadow p-6 mb-6 flex flex-col sm:flex-row sm:items-center gap-6">
           <div className="text-6xl">👤</div>
           <div>
             <h2 className="text-xl font-bold text-gray-800">{student.full_name}</h2>
             <p className="text-gray-500 text-sm">Matric No: {student.matric_no}</p>
             <p className="text-gray-500 text-sm">Department: {student.department}</p>
             <p className="text-gray-500 text-sm">
-              Level: {student.level} | Faculty: {student.faculty}
+              Level: {student.level}L | Faculty: {student.faculty}
             </p>
+            {dashboard && (
+              <p className="text-xs text-blue-700 font-semibold mt-1">
+                {dashboard.session} — Semester {dashboard.semester}
+              </p>
+            )}
           </div>
-          <div className="ml-auto text-center bg-blue-50 rounded-xl p-4">
+          <div className="sm:ml-auto text-center bg-blue-50 rounded-xl p-4 min-w-[140px]">
             <p className="text-sm text-gray-500">Current CGPA</p>
-            <p className="text-4xl font-bold text-blue-700">{student.cgpa}</p>
-            <p className="text-xs text-green-600 font-semibold">
-              {student.cgpa >= 4.5 ? 'First Class' :
-               student.cgpa >= 3.5 ? 'Second Class Upper' :
-               student.cgpa >= 2.4 ? 'Second Class Lower' :
-               student.cgpa >= 1.5 ? 'Third Class' : 'Pass'}
+            <p className="text-4xl font-bold text-blue-700">
+              {loading ? '...' : Number(cgpa).toFixed(2)}
             </p>
+            <p className="text-xs text-green-600 font-semibold">{classification}</p>
           </div>
         </div>
 
         {/* Stats Row */}
         <div className="grid grid-cols-2 gap-4 mb-6 md:grid-cols-4">
-          <div className="bg-white rounded-xl shadow p-4 text-center">
-            <p className="text-2xl font-bold text-blue-700">6</p>
+          <button
+            onClick={() => navigate('/student/courses')}
+            className="bg-white rounded-xl shadow p-4 text-center hover:shadow-md transition"
+          >
+            <p className="text-2xl font-bold text-blue-700">
+              {loading ? '...' : stats.registered_courses_count}
+            </p>
             <p className="text-sm text-gray-500">Registered Courses</p>
-          </div>
+          </button>
+          <button
+            onClick={() => navigate('/student/fees')}
+            className="bg-white rounded-xl shadow p-4 text-center hover:shadow-md transition"
+          >
+            <p className={`text-2xl font-bold ${stats.fees_paid ? 'text-green-600' : 'text-red-500'}`}>
+              {loading ? '...' : stats.fees_paid ? 'Paid' : 'Unpaid'}
+            </p>
+            <p className="text-sm text-gray-500">School Fees</p>
+          </button>
+          <button
+            onClick={() => navigate('/student/results')}
+            className="bg-white rounded-xl shadow p-4 text-center hover:shadow-md transition"
+          >
+            <p className="text-2xl font-bold text-green-600">
+              {loading ? '...' : stats.approved_results_count}
+            </p>
+            <p className="text-sm text-gray-500">Published Results</p>
+          </button>
           <div className="bg-white rounded-xl shadow p-4 text-center">
-            <p className="text-2xl font-bold text-green-600">✅</p>
-            <p className="text-sm text-gray-500">Fees Paid</p>
-          </div>
-          <div className="bg-white rounded-xl shadow p-4 text-center">
-            <p className="text-2xl font-bold text-yellow-500">3</p>
+            <p className="text-2xl font-bold text-yellow-500">
+              {loading ? '...' : stats.pending_results_count}
+            </p>
             <p className="text-sm text-gray-500">Pending Results</p>
-          </div>
-          <div className="bg-white rounded-xl shadow p-4 text-center">
-            <p className="text-2xl font-bold text-red-500">1</p>
-            <p className="text-sm text-gray-500">Notifications</p>
           </div>
         </div>
 
         {/* Two Column Layout */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-
           {/* Registered Courses */}
           <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="font-bold text-gray-800 mb-4">📚 Registered Courses</h3>
-            {[
-              { code: "CSC 301", title: "Data Structures", units: 3 },
-              { code: "CSC 303", title: "Computer Networks", units: 3 },
-              { code: "CSC 305", title: "Software Engineering", units: 3 },
-              { code: "MTH 301", title: "Numerical Methods", units: 3 },
-              { code: "CSC 307", title: "Operating Systems", units: 3 },
-              { code: "GST 301", title: "Entrepreneurship", units: 2 },
-            ].map((course, i) => (
-              <div key={i} className="flex justify-between items-center py-2 border-b last:border-0">
-                <div>
-                  <p className="text-sm font-semibold text-gray-700">{course.code}</p>
-                  <p className="text-xs text-gray-500">{course.title}</p>
-                </div>
-                <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
-                  {course.units} units
-                </span>
-              </div>
-            ))}
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-bold text-gray-800">📚 Registered Courses</h3>
+              <button
+                onClick={() => navigate('/student/courses')}
+                className="text-xs font-semibold text-blue-700 hover:underline"
+              >
+                Manage →
+              </button>
+            </div>
+            {loading ? (
+              <p className="text-sm text-gray-400 py-4">Loading courses...</p>
+            ) : courses.length === 0 ? (
+              <p className="text-sm text-gray-500 py-4">
+                No courses registered for this semester yet.
+              </p>
+            ) : (
+              <>
+                {courses.map((course) => (
+                  <div key={course.id} className="flex justify-between items-center py-2 border-b last:border-0">
+                    <div>
+                      <p className="text-sm font-semibold text-gray-700">{course.code}</p>
+                      <p className="text-xs text-gray-500">{course.title}</p>
+                    </div>
+                    <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
+                      {course.credit_units} units
+                    </span>
+                  </div>
+                ))}
+                <p className="text-xs text-gray-500 mt-3 text-right font-semibold">
+                  Total: {stats.total_units} credit units
+                </p>
+              </>
+            )}
           </div>
 
-          {/* Quick Links + Notifications */}
+          {/* Quick Links + Status */}
           <div className="flex flex-col gap-6">
-
-            {/* Quick Links - FIXED TO USE links.js */}
             <div className="bg-white rounded-xl shadow p-6">
               <h3 className="font-bold text-gray-800 mb-4">⚡ Quick Links</h3>
               <div className="grid grid-cols-2 gap-3">
@@ -125,15 +193,32 @@ function StudentDashboard() {
               </div>
             </div>
 
-            {/* Notifications */}
             <div className="bg-white rounded-xl shadow p-6">
-              <h3 className="font-bold text-gray-800 mb-4">🔔 Notifications</h3>
-              <div className="bg-yellow-50 border-yellow-200 rounded-lg p-3">
-                <p className="text-sm font-semibold text-yellow-800">Exam Timetable Released</p>
-                <p className="text-xs text-yellow-600 mt-1">
-                  Second semester exams begin July 20th. Check your timetable.
-                </p>
-              </div>
+              <h3 className="font-bold text-gray-800 mb-4">🔔 Status Alerts</h3>
+              {loading ? (
+                <p className="text-sm text-gray-400">Checking status...</p>
+              ) : !stats.fees_paid ? (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-2">
+                  <p className="text-sm font-semibold text-red-800">School Fees Unpaid</p>
+                  <p className="text-xs text-red-600 mt-1">
+                    Complete your fee payment for {dashboard?.session} to unlock your exam card.
+                  </p>
+                </div>
+              ) : stats.registered_courses_count === 0 ? (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+                  <p className="text-sm font-semibold text-yellow-800">Course Registration Pending</p>
+                  <p className="text-xs text-yellow-700 mt-1">
+                    Register your courses for {dashboard?.session} Semester {dashboard?.semester}.
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                  <p className="text-sm font-semibold text-green-800">All Set</p>
+                  <p className="text-xs text-green-700 mt-1">
+                    Fees paid and {stats.registered_courses_count} courses registered for {dashboard?.session}.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>

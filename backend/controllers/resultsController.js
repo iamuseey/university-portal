@@ -1,9 +1,14 @@
 const pool = require('../config/db')
+const { resolveStudentId } = require('../middleware/authMiddleware')
 
 // Get student results
 const getStudentResults = async (req, res) => {
   try {
     const { student_id, session, semester } = req.query
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
 
     let query = `
       SELECT 
@@ -15,7 +20,11 @@ const getStudentResults = async (req, res) => {
       JOIN courses c ON r.course_id = c.id
       WHERE r.student_id = $1
     `
-    const params = [student_id]
+    const params = [resolved.studentId]
+
+    if (req.user.role === 'student') {
+      query += ` AND r.status = 'approved'`
+    }
 
     if (session) {
       query += ` AND r.session = $${params.length + 1}`
@@ -61,13 +70,19 @@ const getStudentResults = async (req, res) => {
 const getStudentSessions = async (req, res) => {
   try {
     const { student_id } = req.query
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
+
+    const approvedClause = req.user.role === 'student' ? ` AND status = 'approved'` : ''
 
     const sessions = await pool.query(
       `SELECT DISTINCT session, semester 
        FROM results 
-       WHERE student_id = $1 
+       WHERE student_id = $1${approvedClause}
        ORDER BY session DESC, semester ASC`,
-      [student_id]
+      [resolved.studentId]
     )
 
     res.json({ sessions: sessions.rows })
@@ -82,13 +97,17 @@ const getStudentSessions = async (req, res) => {
 const getCGPA = async (req, res) => {
   try {
     const { student_id } = req.query
+    const resolved = await resolveStudentId(req, student_id)
+    if (resolved.error) {
+      return res.status(resolved.status).json({ message: resolved.error })
+    }
 
     const results = await pool.query(
       `SELECT r.grade_point, c.credit_units
        FROM results r
        JOIN courses c ON r.course_id = c.id
        WHERE r.student_id = $1 AND r.status = 'approved'`,
-      [student_id]
+      [resolved.studentId]
     )
 
     let totalPoints = 0

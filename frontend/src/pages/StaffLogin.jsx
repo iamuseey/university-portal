@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import API_URL from '../api'
+import { apiFetch } from '../api'
 
 function StaffLogin() {
   const [staffId, setStaffId] = useState('')
@@ -16,9 +16,8 @@ function StaffLogin() {
     }
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/staff/login`, {
+      const response = await apiFetch('/api/auth/staff/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ staff_id: staffId, password })
       })
 
@@ -31,6 +30,7 @@ function StaffLogin() {
           first_login: Boolean(Number(data.staff.first_login))
         }
 
+        localStorage.clear()
         localStorage.setItem('token', data.token)
         localStorage.setItem('staff', JSON.stringify(staffData))
 

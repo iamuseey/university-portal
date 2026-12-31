@@ -1,38 +1,29 @@
 const express = require('express')
 const router = express.Router()
 
-const auth = require('../middleware/authMiddleware')
+const { auth, requireRole } = require('../middleware/authMiddleware')
 
 const {
   studentLogin,
   staffLogin,
   adminLogin,
-
-  getFaculties,
-  getDepartments,
-  getPrograms,
-
   getAllStudents,
   toggleStudentStatus,
   addStudent,
   changePassword
 } = require('../controllers/authController')
 
-// NEW: Dropdown data routes - place before student management routes
-router.get('/faculties', getFaculties)
-router.get('/departments/:faculty_id', getDepartments)
-router.get('/programs/:department_id', getPrograms)
-
+// Public login routes
 router.post('/student/login', studentLogin)
 router.post('/staff/login', staffLogin)
 router.post('/admin/login', adminLogin)
 
+// Authenticated user routes
 router.post('/change-password', auth, changePassword)
 
-router.get('/students', getAllStudents)
-
-router.post('/students/create', addStudent)
-
-router.post('/students/toggle', toggleStudentStatus)
+// Admin-only student management routes
+router.get('/students', auth, requireRole('admin'), getAllStudents)
+router.post('/students/create', auth, requireRole('admin'), addStudent)
+router.post('/students/toggle', auth, requireRole('admin'), toggleStudentStatus)
 
 module.exports = router

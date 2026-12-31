@@ -1,17 +1,19 @@
 import { useState, useEffect } from 'react'
-import API_URL from '../api'
+import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS } from '../api'
 import Navbar from '../components/Navbar'
 import { adminLinks } from '../links'
 
 function AddStudent() {
   const admin = JSON.parse(localStorage.getItem('admin'))
 
-  // STEP 2: New states for dropdowns
+  // Dropdown states
   const [faculties, setFaculties] = useState([])
   const [departments, setDepartments] = useState([])
   const [programs, setPrograms] = useState([])
+  const [defaultAdmissionSession, setDefaultAdmissionSession] = useState(
+    DEFAULT_ACADEMIC_SETTINGS.admission_session
+  )
 
-  // STEP 3: Updated formData to use IDs
   const [formData, setFormData] = useState({
     full_name: '',
     email: '',
@@ -19,7 +21,7 @@ function AddStudent() {
     faculty_id: '',
     department_id: '',
     program_id: '',
-    admission_session: '2026/2027',
+    admission_session: DEFAULT_ACADEMIC_SETTINGS.admission_session,
     level: ''
   })
 
@@ -27,59 +29,77 @@ function AddStudent() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  // STEP 5: Updated handleChange for cascading
   const handleChange = async (e) => {
     const { name, value } = e.target
 
     setFormData(prev => ({
-     ...prev,
+      ...prev,
       [name]: value
     }))
 
     if (name === 'faculty_id') {
       setFormData(prev => ({
-       ...prev,
+        ...prev,
         faculty_id: value,
         department_id: '',
         program_id: ''
       }))
 
+      setDepartments([])
       setPrograms([])
 
-      const res = await fetch(
-        `${API_URL}/api/auth/departments/${value}`
-      )
+      if (!value) return
 
-      const data = await res.json()
-      setDepartments(data)
+      try {
+        const res = await apiFetch(`/api/academic/departments/${encodeURIComponent(value)}`)
+        if (!res.ok) throw new Error('Failed to load departments')
+        const data = await res.json()
+        setDepartments(data)
+      } catch {
+        setError('Failed to load departments')
+      }
     }
 
     if (name === 'department_id') {
       setFormData(prev => ({
-       ...prev,
+        ...prev,
         department_id: value,
         program_id: ''
       }))
 
-      const res = await fetch(
-        `${API_URL}/api/auth/programs/${value}`
-      )
+      setPrograms([])
 
-      const data = await res.json()
-      setPrograms(data)
+      if (!value) return
+
+      try {
+        const res = await apiFetch(`/api/academic/programs/${encodeURIComponent(value)}`)
+        if (!res.ok) throw new Error('Failed to load programs')
+        const data = await res.json()
+        setPrograms(data)
+      } catch {
+        setError('Failed to load programs')
+      }
     }
   }
 
-  // STEP 4: Fetch faculties on load
   useEffect(() => {
-    fetchFaculties()
+    const loadInitialData = async () => {
+      try {
+        const [facultiesRes, settings] = await Promise.all([
+          apiFetch('/api/academic/faculties'),
+          fetchAcademicSettings()
+        ])
+        if (!facultiesRes.ok) throw new Error('Failed to load faculties')
+        const facultiesData = await facultiesRes.json()
+        setFaculties(facultiesData)
+        setDefaultAdmissionSession(settings.admission_session)
+        setFormData(prev => ({ ...prev, admission_session: settings.admission_session }))
+      } catch {
+        setError('Failed to load faculties')
+      }
+    }
+    loadInitialData()
   }, [])
-
-  const fetchFaculties = async () => {
-    const res = await fetch(`${API_URL}/api/auth/faculties`)
-    const data = await res.json()
-    setFaculties(data)
-  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -89,11 +109,8 @@ function AddStudent() {
     setError('')
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/students/create`, {
+      const response = await apiFetch('/api/auth/students/create', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify(formData)
       })
 
@@ -113,7 +130,7 @@ Default Password: ${data.matric_no}`
           faculty_id: '',
           department_id: '',
           program_id: '',
-          admission_session: '2026/2027',
+          admission_session: defaultAdmissionSession,
           level: ''
         })
         setDepartments([])

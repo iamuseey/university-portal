@@ -1,14 +1,21 @@
-import API_URL from '../api'
+import { apiFetch, fetchAcademicSettings, DEFAULT_ACADEMIC_SETTINGS } from '../api'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { studentLinks } from '../links'
 
 function FeePayment() {
-  const [student, setStudent] = useState(null)
+  const [student] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student'))
+    } catch {
+      return null
+    }
+  })
   const [fees, setFees] = useState([])
   const [payment, setPayment] = useState(null)
   const [totalAmount, setTotalAmount] = useState(0)
+  const [SESSION, setSession] = useState(DEFAULT_ACADEMIC_SETTINGS.current_session)
   const [loading, setLoading] = useState(true)
   const [loadingFees, setLoadingFees] = useState(true)
   const [loadingPayment, setLoadingPayment] = useState(true)
@@ -16,52 +23,19 @@ function FeePayment() {
   const [error, setError] = useState('')
 
   const navigate = useNavigate()
-  const SESSION = '2025/2026'
 
-  useEffect(() => {
-    const savedStudent = localStorage.getItem('student')
-    if (!savedStudent) {
-      navigate('/login')
-      return
-    }
-    const studentData = JSON.parse(savedStudent)
-    setStudent(studentData)
-    fetchFees(studentData)
-    fetchPaymentStatus(studentData)
-  }, [])
-
-  const fetchFees = async (studentData) => {
-    setLoadingFees(true)
-    setError('')
-    try {
-      const response = await fetch(
-        `${API_URL}/api/payments/fees?level=${studentData.level}&department=${studentData.department}&session=${SESSION}`
-      )
-      if (!response.ok) throw new Error('Server error')
-      const data = await response.json()
-      setFees(data.fees || [])
-      setTotalAmount(data.total_amount || 0)
-    } catch (err) {
-      setError('Failed to load fee structure')
-      setFees([])
-      setTotalAmount(0)
-    }
-    setLoadingFees(false)
-    setLoading(false)
-  }
-
-  const fetchPaymentStatus = async (studentData) => {
+  const fetchPaymentStatus = async (studentData, session = SESSION) => {
     setLoadingPayment(true)
     setError('')
     try {
-      const response = await fetch(
-        `${API_URL}/api/payments/status?student_id=${studentData.id}&session=${SESSION}`
+      const response = await apiFetch(
+        `/api/payments/status?student_id=${studentData.id}&session=${encodeURIComponent(session)}`
       )
       if (!response.ok) throw new Error('Server error')
       const data = await response.json()
       const combined = data.payments?.find(p => p.fee_type === 'Combined School Fees')
       setPayment(combined || null)
-    } catch (err) {
+    } catch {
       setError('Failed to load payment status')
       setPayment(null)
     }
@@ -69,19 +43,62 @@ function FeePayment() {
     setLoading(false)
   }
 
+  useEffect(() => {
+    if (!student) {
+      navigate('/login')
+      return
+    }
+
+    const init = async () => {
+      const settings = await fetchAcademicSettings()
+      setSession(settings.current_session)
+      setLoadingFees(true)
+      setLoadingPayment(true)
+      setError('')
+
+      const [feesRes, statusRes] = await Promise.allSettled([
+        apiFetch(`/api/payments/fees?level=${encodeURIComponent(student.level)}&department=${encodeURIComponent(student.department)}&session=${encodeURIComponent(settings.current_session)}`),
+        apiFetch(`/api/payments/status?student_id=${student.id}&session=${encodeURIComponent(settings.current_session)}`)
+      ])
+
+      try {
+        if (feesRes.status !== 'fulfilled' || !feesRes.value.ok) throw new Error('Server error')
+        const data = await feesRes.value.json()
+        setFees(data.fees || [])
+        setTotalAmount(data.total_amount || 0)
+      } catch {
+        setError('Failed to load fee structure')
+        setFees([])
+        setTotalAmount(0)
+      }
+      setLoadingFees(false)
+
+      try {
+        if (statusRes.status !== 'fulfilled' || !statusRes.value.ok) throw new Error('Server error')
+        const data = await statusRes.value.json()
+        const combined = data.payments?.find(p => p.fee_type === 'Combined School Fees')
+        setPayment(combined || null)
+      } catch {
+        setError('Failed to load payment status')
+        setPayment(null)
+      }
+      setLoadingPayment(false)
+      setLoading(false)
+    }
+
+    init()
+  }, [navigate, student])
+
   const handleGenerateRRR = async () => {
     setMessage('')
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/api/payments/generate`, {
+      const response = await apiFetch('/api/payments/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          student_id: student.id,
           session: SESSION,
-          fee_type: 'Combined School Fees',
-          amount: totalAmount
+          fee_type: 'Combined School Fees'
         })
       })
       const data = await response.json()
@@ -91,7 +108,7 @@ function FeePayment() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to generate RRR')
     }
     setLoading(false)
@@ -102,9 +119,8 @@ function FeePayment() {
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/api/payments/confirm`, {
+      const response = await apiFetch('/api/payments/confirm', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           payment_id: payment.id,
           remita_rrr: payment.remita_rrr
@@ -117,7 +133,7 @@ function FeePayment() {
       } else {
         setError(data.message)
       }
-    } catch (err) {
+    } catch {
       setError('Failed to confirm payment')
     }
     setLoading(false)
